@@ -18,6 +18,7 @@ class CountdownObservation:
     auto_remaining: int | None = None
     remaining_seconds: int | None = None
     start_authorized: bool = False
+    waiting_for_read: bool = False
 
 
 class AutoDeadline:
@@ -56,6 +57,16 @@ class AutoDeadline:
             return True
         if observation.scene != 'multi_ready':
             return False
+        timer = observation.remaining_seconds
+        if observation.waiting_for_read is True and observation.start_authorized is not True:
+            if not self.ready_seen:
+                # A readable ready scene can outlast the matchmaking window.
+                # This extends observation only, never authenticates a click.
+                countdown = timer if type(timer) is int and 0 <= timer <= 30 else 30
+                self.deadline = max(self.deadline, observation.captured_at + countdown + self.FRESHNESS)
+            self.ready_seen = True
+            self.last_capture = observation.captured_at
+            return True
         self.ready_seen = True
         self.last_capture = observation.captured_at
         # Merely seeing Auto during preparation is not final authorization:
@@ -66,7 +77,6 @@ class AutoDeadline:
                 and observation.auto_remaining > 0):
             self.auto_verified = True
             return True
-        timer = observation.remaining_seconds
         if type(timer) is int and 0 <= timer <= 30:
             self.deadline = min(self.deadline, observation.captured_at+max(0, timer-self.MARGIN))
         return True

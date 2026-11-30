@@ -18,6 +18,25 @@ class NavigationError(RuntimeError):
     pass
 
 
+class FrameUnconfirmed(NavigationError):
+    """The current frame cannot authorize the next action."""
+
+
+def wait_for_frame(navigator, examine, *, observation=None, capture=None):
+    """Read new frames until a condition is confirmed or the task is cancelled."""
+    while True:
+        if observation is None:
+            observation = navigator.observe() if capture is None else capture()
+        try:
+            result = examine(observation)
+        except FrameUnconfirmed:
+            result = None
+        if result is not None:
+            return observation, result
+        navigator.inputs.pause(.2)
+        observation = None
+
+
 class EntryUnavailable(NavigationError):
     pass
 
@@ -260,8 +279,8 @@ class Navigator:
             self.recording.mark('evidence', scene=observation.scene, path=str(path))
         return str(path)
 
-    def wait_for(self, scenes, *, timeout=30, stable_for=.35) -> Observation:
-        deadline = time.monotonic() + timeout
+    def wait_for(self, scenes, *, timeout=None, stable_for=.35) -> Observation:
+        deadline = None if timeout is None else time.monotonic() + timeout
         stable_since = None
         last_scene = None
         date_acknowledged = False
@@ -310,12 +329,10 @@ class Navigator:
                     recovery = self.game_title_ready_button
                 elif observation.scene == 'game_update' and not update_confirmed:
                     recovery = self.game_update_button
-            if recovery is not None:
+            button = recovery(observation) if recovery is not None else None
+            if button is not None:
                 if bonus_key is not None and bonus_clicks >= 12:
                     raise NavigationError('登入獎勵頁數已達上限，請檢查錄影')
-                button = recovery(observation)
-                if button is None:
-                    raise NavigationError('換日／登入獎勵提示已改變，未確認其他對話框')
                 x, y, w, h = button
                 self.inputs.click(int(x+w/2), int(y+h/2))
                 login_flow |= observation.scene in {'game_title_ready', 'date_changed'}
@@ -336,7 +353,8 @@ class Navigator:
                 elif observation.scene == 'game_update':
                     update_confirmed = True
                     game_entered.discard('game_title')
-                deadline = time.monotonic() + (900 if observation.scene == 'game_update' else timeout)
+                if timeout is not None:
+                    deadline = time.monotonic() + (900 if observation.scene == 'game_update' else timeout)
                 stable_since = last_scene = None
                 continue
             if observation.scene in scenes:
@@ -348,7 +366,7 @@ class Navigator:
             else:
                 stable_since = None
                 last_scene = None
-            if time.monotonic() >= deadline:
+            if deadline is not None and time.monotonic() >= deadline:
                 evidence = self.save(observation, 'unknown')
                 raise NavigationError(f'等待畫面逾時：{", ".join(scenes)}；{evidence}')
             time.sleep(.2)
@@ -597,13 +615,15 @@ class Navigator:
         return list(detail.filtered_results) if detail and detail.hit else []
 
     def click_text(self, source: str, text: str, destination: str, *, roi=None):
-        observation = self.wait_for({source}, timeout=5)
-        matches = self.text(observation, text, roi)
-        if len(matches) != 1:
-            raise NavigationError(f'無法唯一確認按鈕：{text}')
-        x, y, w, h = matches[0].box
+        def find_button(frame):
+            if frame.scene == source:
+                matches = self.text(frame, text, roi)
+                if len(matches) == 1:
+                    return matches[0].box
+
+        _, (x, y, w, h) = wait_for_frame(self, find_button, observation=self.wait_for({source}))
         self.inputs.click(int(x+w/2), int(y+h/2))
-        return self.wait_for({destination})
+        return self.wait_for({destination} if isinstance(destination, str) else destination)
 
     def _probe_unknown_home_overlay(self, observation):
         """One blank-area click, only while recovering the park or login."""
@@ -651,11 +671,13 @@ class Navigator:
                 self.inputs.click(x+w//2, y+h//2)
                 return self.wait_for({'home'})
             observation = self._probe_unknown_home_overlay(observation)
+        if observation.scene is None:
+            observation, _ = wait_for_frame(self, lambda frame: frame.scene, observation=observation)
         if observation.scene in {'game_title', 'game_title_ready', 'game_title_loading', 'game_update'}:
-            return self.wait_for({'home'}, timeout=120)
+            return self.wait_for({'home'})
         if observation.scene in {'date_changed', 'login_bonus', 'login_bonus_standard', 'login_reward', 'expired_conversion',
                                  'login_notice'}:
-            return self.wait_for({'home'}, timeout=45)
+            return self.wait_for({'home'})
         if observation.scene in {'live_achievement', 'live_rank_up'}:
             from .live import SoloLiveRunner
             observation = SoloLiveRunner(self).finish_result(observation)
@@ -767,19 +789,18 @@ class Navigator:
 
     def to_minigame_portal(self):
         self.to_home()
-        observation = self.wait_for({'home'})
-        labels = self.text(observation, '^遊戲$', roi=(730, 10, 380, 100))
-        if len(labels) == 1:
-            x, y, w, h = labels[0].box
-        elif not labels:
-            # Park scenery can make the small label unreadable. The solid
-            # gamepad glyph is independent of the changing backdrop.
-            button = self.vision.match(observation.image, 'home_games_button')
-            if button is None:
-                raise NavigationError('無法確認樂園的遊戲按鈕')
-            x, y, w, h = button.box
-        else:
-            raise NavigationError('無法唯一確認樂園的遊戲按鈕')
+        def games_button(frame):
+            if frame.scene != 'home':
+                return None
+            labels = self.text(frame, '^遊戲$', roi=(730, 10, 380, 100))
+            if len(labels) == 1:
+                return labels[0].box
+            if not labels:
+                button = self.vision.match(frame.image, 'home_games_button')
+                if button is not None:
+                    return button.box
+
+        _, (x, y, w, h) = wait_for_frame(self, games_button, observation=self.wait_for({'home'}))
         self.inputs.click(int(x+w/2), int(y+h/2))
         return self.wait_for({'minigame_portal'})
 
@@ -799,39 +820,35 @@ class Navigator:
         if self.observe().scene == destination:
             return self.wait_for({destination})
         portal = self.to_minigame_portal()
-        labels = self.text(portal, title, roi=(20, 470, 1180, 100))
-        if len(labels) != 1:
-            raise NavigationError('無法唯一確認小遊戲卡片')
-        x, y, w, h = labels[0].box
-        left = max(0, int(x+w/2)-120)
-        buttons = self.vision.find_all(portal.image, 'portal_go', roi=(left, 570, 240, 85))
-        if len(buttons) != 1:
-            raise NavigationError('無法確認所選小遊戲的 Go 按鈕')
-        x, y, w, h = buttons[0].box
+        def go_button(frame):
+            if frame.scene != 'minigame_portal':
+                return None
+            labels = self.text(frame, title, roi=(20, 470, 1180, 100))
+            if len(labels) == 1:
+                x, _, width, _ = labels[0].box
+                left = max(0, x+width//2-120)
+                buttons = self.vision.find_all(frame.image, 'portal_go', roi=(left, 570, 240, 85))
+                if len(buttons) == 1:
+                    return buttons[0].box
+
+        _, (x, y, w, h) = wait_for_frame(self, go_button, observation=portal)
         self.inputs.click(int(x+w/2), int(y+h/2))
-        return self.wait_for({destination}, timeout=45)
+        return self.wait_for({destination})
 
     def open_energy_settings(self, task):
         scene = {'solo_live': 'solo_setup', 'cooking': 'cooking_setup', 'jump_rope': 'jump_setup'}[task]
-        observation = self.wait_for({scene}, timeout=5)
         anchor = 'solo_boost_button' if task == 'solo_live' else 'minigame_boost_button'
-        button = self.vision.match(observation.image, anchor)
-        if button is None:
-            raise NavigationError('無法確認能量設定按鈕')
+        _, button = wait_for_frame(self, lambda frame: self.vision.match(frame.image, anchor)
+                                   if frame.scene == scene else None)
         x, y, w, h = button.box
         self.inputs.click(x+w//2, y+h//2)
-        observation = self.wait_for({'energy_settings'}, timeout=8)
+        observation = self.wait_for({'energy_settings'})
         self.save(observation, task+'-energy-settings')
         return observation
 
     def cancel_energy_settings(self):
-        observation = self.wait_for({'energy_settings'}, timeout=5)
-        buttons = self.text(observation, '取消$', roi=(730, 625, 230, 75))
-        if len(buttons) != 1:
-            raise NavigationError('無法確認能量設定的取消按鈕')
-        x, y, w, h = buttons[0].box
-        self.inputs.click(int(x+w/2), int(y+h/2))
-        return self.wait_for({'solo_setup', 'cooking_setup', 'jump_setup'})
+        return self.click_text('energy_settings', '取消$', {'solo_setup', 'cooking_setup', 'jump_setup'},
+                               roi=(730, 625, 230, 75))
 
     def to_daily_missions(self):
         self.to_home()
@@ -1022,15 +1039,19 @@ class Navigator:
         return self.wait_for({'fishing_map_second'})
 
     def approach(self, interaction: str, *, segments=10):
-        for index in range(segments+1):
-            observation = self.observe()
-            if observation.scene != 'home':
+        def prompt(frame):
+            if frame.scene is None:
+                return None
+            if frame.scene != 'home':
                 raise NavigationError('接近互動點時畫面已改變，停止移動')
-            matches = self.text(observation, interaction, roi=(700, 300, 560, 310))
-            if len(matches) == 1:
+            matches = self.text(frame, interaction, roi=(700, 300, 560, 310))
+            if len(matches) <= 1:
+                return len(matches)
+
+        for index in range(segments+1):
+            observation, count = wait_for_frame(self, prompt)
+            if count == 1:
                 return observation
-            if len(matches) > 1:
-                raise NavigationError('互動提示不唯一，停止移動')
             if index < segments:
                 self.inputs.key(0x57, .30)  # Bounded W segments from the recording.
                 self.inputs.pause(.1)

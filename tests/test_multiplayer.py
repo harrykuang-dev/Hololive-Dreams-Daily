@@ -6,7 +6,7 @@ import pytest
 
 from daily.contracts import AutoObservation, ResourceObservation, TaskConfig, TaskStatus
 from daily.guarded_click import ClickRequest
-from daily.live_validation import LiveBlocked, LiveState
+from daily.live_validation import LiveBlocked, LiveState, LiveUnconfirmed
 from daily.multiplayer import MultiplayerLiveRunner, RESULT_ORDER
 
 
@@ -14,8 +14,8 @@ from daily.multiplayer import MultiplayerLiveRunner, RESULT_ORDER
 def test_each_multiplayer_rematch_requires_fresh_watchdog_and_auto_result(monkeypatch, budget, expected_rounds):
     events = []
     now = 100.0
-    pages = deque(['portal', 'song', 'waiting', 'multi_ready', *RESULT_ORDER, 'replay',
-                   'replay', 'song', 'waiting', 'multi_ready', *RESULT_ORDER, 'replay'])
+    pages = deque(['portal', 'song', 'waiting', 'multi_ready', 'multi_ready', *RESULT_ORDER, 'replay',
+                   'hidden_replay', 'replay', 'song', 'waiting', 'multi_ready', *RESULT_ORDER, 'replay'])
     button = SimpleNamespace(box=(100, 100, 10, 10))
 
     def capture(classify=False):
@@ -45,7 +45,8 @@ def test_each_multiplayer_rematch_requires_fresh_watchdog_and_auto_result(monkey
             events.append('match')
 
         def observe(self, evidence):
-            events.append(evidence.scene)
+            if not getattr(evidence, 'waiting_for_read', False):
+                events.append(evidence.scene)
 
         def click(self, *args, **kwargs):
             events.append('auto_song')
@@ -68,8 +69,15 @@ def test_each_multiplayer_rematch_requires_fresh_watchdog_and_auto_result(monkey
     runner.result_page = lambda frame: (frame.scene, button)
     runner.controls.read_timer = lambda frame: 15
 
+    unreadable_balance = True
+
     def start(config, remaining, *, auto_supervisor, observation, remaining_seconds):
+        nonlocal unreadable_balance
+        if unreadable_balance:
+            unreadable_balance = False
+            raise LiveUnconfirmed('目前畫面讀不到有效的 Live 體力')
         assert isinstance(auto_supervisor, Guard)
+        auto_supervisor.observe(SimpleNamespace(scene='multi_ready'))
         assert remaining_seconds == 15 and observation.scene == 'multi_ready'
         assert remaining == budget - events.count('start') * 3
         events.append('start')

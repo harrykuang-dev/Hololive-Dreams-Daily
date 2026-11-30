@@ -7,8 +7,8 @@ from .contracts import TaskResult, TaskStatus
 from .guarded_click import GuardedClickError
 from .inputs import Cancelled, InputFailure
 from .live import LiveControls
-from .live_validation import LiveBlocked, validate_live_start
-from .navigation import NavigationError
+from .live_validation import LiveBlocked, LiveUnconfirmed, validate_live_start
+from .navigation import NavigationError, wait_for_frame
 from .resources import read_energy_balance
 
 
@@ -39,9 +39,7 @@ class MultiplayerLiveRunner:
         try:
             if config.entry_only or config.team != 'current' or config.difficulty != 'current' or config.song not in ('', 'auto'):
                 raise LiveBlocked('多人 Live 使用遊戲自動設定選曲，並沿用目前的難度和隊伍')
-            frame = self.nav.to_multi_portal()
-            if not read_energy_balance(self.nav, frame).permits(config.multiplier, budget):
-                raise LiveBlocked('多人 Live 體力或本次消耗上限不足')
+            self.nav.to_multi_portal()
             for number in range(1, config.rounds + 1):
                 replay = number > 1
                 guard = self.supervisor()
@@ -50,13 +48,9 @@ class MultiplayerLiveRunner:
                     # Read the replay dialog directly on a fresh frame. The global
                     # classifier spends its OCR budget on unrelated screens here.
                     if replay:
-                        frame = self.nav.capture_frame()
-                        button = self.replay_button(frame)
+                        frame, button = wait_for_frame(self.nav, self.replay_button, capture=self.nav.capture_frame)
                     else:
-                        frame = self.nav.observe()
-                        button = self.match_button(frame, config, budget)
-                    if button is None:
-                        raise LiveBlocked('無法確認多人 Live 的配對或再玩一次按鈕')
+                        frame, button = wait_for_frame(self.nav, lambda frame: self.match_button(frame, config, budget))
                     pending = True
                     self.progress(TaskResult(TaskStatus.RUNNING, f'準備多人 Auto Live 第 {number} 局',
                                              completed, evidence, pending_round=True))
@@ -92,13 +86,16 @@ class MultiplayerLiveRunner:
     def match_button(self, frame, config, budget):
         if frame.scene != 'multi_portal':
             return None
-        if not read_energy_balance(self.nav, frame).permits(config.multiplier, budget):
+        resource = read_energy_balance(self.nav, frame)
+        if not resource.permits(0):
+            return None
+        if not resource.permits(config.multiplier, budget):
             raise LiveBlocked('多人 Live 體力或本次消耗上限不足')
         label = exact(self.nav, frame, r'^包含\s*AUTO$', (970, 100, 122, 45))
         # A blue filled checkbox and white check distinguish checked from the
         # unselected white/gray control. This is only a matchmaking filter.
         if label is None:
-            raise LiveBlocked('無法辨識多人 Live 的包含 AUTO 配對設定')
+            return None
         control = frame.image[109:136, 939:965]
         blue = (control[:, :, 0] > 170) & (control[:, :, 1] > 110) & (control[:, :, 2] < 125)
         white = (control.min(axis=2) > 220)
@@ -107,7 +104,8 @@ class MultiplayerLiveRunner:
         return exact(self.nav, frame, r'^GRADE$', (892, 233, 245, 70))
 
     def ready(self, config, budget, guard):
-        voted, last_timer = False, {}
+        voted, last_timer, last_issue = False, {}, None
+        reported_ready_wait = False
         while True:
             guard.check()
             frame = self.nav.observe()
@@ -116,17 +114,27 @@ class MultiplayerLiveRunner:
                 if timer is not None:
                     if not voted:
                         raise LiveBlocked('未在多人選曲頁確認並點擊「自動設定」')
-                    if timer <= AutoDeadline.MARGIN + 2:
-                        # Near zero, leave the click lane idle and let the game start.
-                        # Only track settlement if this round already has fresh Auto and cost proof.
+                    try:
+                        if timer > AutoDeadline.MARGIN + 2:
+                            return self.controls.start(config, budget, auto_supervisor=guard, observation=frame,
+                                                       remaining_seconds=timer)
+                        # The game starts its own countdown. A missing read does
+                        # not abandon the room or authorize a click.
                         proof = validate_live_start(config, self.controls.read(frame), budget)
+                    except LiveUnconfirmed as error:
+                        if str(error) != last_issue:
+                            last_issue = str(error)
+                            if recording := getattr(self.nav, 'recording', None):
+                                recording.mark('multi_ready_unconfirmed', reason=last_issue, seconds=timer)
+                    else:
                         if recording := getattr(self.nav, 'recording', None):
                             recording.mark('multi_auto_countdown_verified', seconds=timer,
                                            cost=proof.state.effective_cost, auto_remaining=proof.state.auto.remaining)
                         return proof.state
-                    guard.observe(CountdownObservation('multi_ready', frame.captured_at, remaining_seconds=timer))
-                    return self.controls.start(config, budget, auto_supervisor=guard, observation=frame,
-                                               remaining_seconds=timer)
+                if not reported_ready_wait:
+                    guard.observe(CountdownObservation('multi_ready', frame.captured_at, remaining_seconds=timer,
+                                                       waiting_for_read=True))
+                    reported_ready_wait = True
             else:
                 vote = self.automatic_song(frame) if not voted else None
                 scene = ('multi_song_select' if vote is not None else

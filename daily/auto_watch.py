@@ -55,7 +55,6 @@ def watch(config, channel, *, game_factory=GameProcess,
             raise ValueError('Invalid watchdog clock')
         publish('ready', game_pid=game.pid, game_image=game.image, ready_at=ready_at,
                 input_protocol=1 if lane is not None else None, **input_identity)
-        ready_deadline = ready_at+10
         while True:
             now = clock()
             if not alive(parent) or channel.flag('cancel_before_arm'):
@@ -72,8 +71,6 @@ def watch(config, channel, *, game_factory=GameProcess,
                 close_lane()
                 diagnostic('cancelled_before_arm')
                 return 2
-            if now >= ready_deadline:
-                raise TimeoutError('Watchdog was not armed before matchmaking')
             if (message and fresh(message, now) and message['captured_at'] >= ready_at
                     and message.get('decision') == 'arm'):
                 policy = AutoDeadline(now)

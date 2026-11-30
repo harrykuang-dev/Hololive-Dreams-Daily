@@ -5,7 +5,7 @@ import time
 
 from .calendar import DailyUnavailable
 from .contracts import ConfigurationError, TaskResult, TaskStatus
-from .navigation import NavigationError
+from .navigation import NavigationError, wait_for_frame
 from .workers import WorkerSupervisor
 
 
@@ -29,17 +29,22 @@ class HighLowRunner:
         return x + 4*w//5, y + h//2  # The white continuation arrow, beside E.
 
     def open_table(self):
-        observation = self.nav.observe()
-        if self.table(observation):
+        def stage(frame):
+            if self.table(frame):
+                return 'table'
+            if self.dialogue_button(frame) is not None:
+                return 'dialogue'
+            if frame.scene == 'home' and len(self.nav.text(frame, '^比大小$', (700, 300, 560, 310))) == 1:
+                return 'entry'
+
+        _, current = wait_for_frame(self.nav, stage)
+        if current == 'table':
             return
-        if observation.scene == 'home' and len(self.nav.text(observation, '^比大小$', (700, 300, 560, 310))) == 1:
+        if current == 'entry':
             self.nav.inputs.key(0x45, .12)
-        elif self.dialogue_button(observation) is None:
-            raise NavigationError('未確認比大小互動入口')
         self.nav.inputs.pause(2.5)
-        deadline = time.monotonic()+18
         clicked = False
-        while time.monotonic() < deadline:
+        while True:
             observation = self.nav.observe()
             if self.table(observation):
                 return
@@ -47,8 +52,6 @@ class HighLowRunner:
                 self.nav.inputs.click(*button)
                 clicked = True
             self.nav.inputs.pause(.2)
-        self.nav.save(observation, 'high-low-table-unconfirmed')
-        raise NavigationError('未確認比大小牌桌，未授權投注')
 
     def finished_button(self, observation):
         if not self.nav.vision.match(observation.image, 'high_low_close'):

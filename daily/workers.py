@@ -12,6 +12,7 @@ import uuid
 
 from .contracts import TaskConfig
 from .inputs import Cancelled
+from .navigation import FrameUnconfirmed
 from .worker_start import authorize_start
 
 
@@ -69,7 +70,7 @@ class WorkerSupervisor:
         timed_out = cancelled = False
         forced = False
         guard_error = last_status = None
-        authorized = False
+        authorized = waiting_for_frame = False
         started = time.monotonic()
         try:
             with (directory / 'worker.log').open('w', encoding='utf-8') as log:
@@ -89,18 +90,28 @@ class WorkerSupervisor:
                         last_status = status
                     if (status is not None and status.get('state') == 'ready' and not authorized
                             and guard_error is None and not self.stopping()
-                            and time.monotonic()-started < timeout):
+                            and (waiting_for_frame or time.monotonic()-started < timeout)):
                         if on_ready is None:
                             raise WorkerError('Worker readiness has no start preflight')
                         self.guard()
-                        metadata = on_ready(status)
+                        try:
+                            metadata = on_ready(status)
+                        except FrameUnconfirmed:
+                            waiting_for_frame = True
+                            time.sleep(.2)
+                            continue
                         self.guard()
+                        if self.process.poll() is not None:
+                            raise WorkerError('小遊戲模組在資源確認期間已結束')
                         if self.stopping():
                             raise Cancelled('已停止，未授權小遊戲輸入')
                         authorize_start(directory / 'start.json', job_id, metadata)
                         authorized = True
+                        if waiting_for_frame:
+                            started = time.monotonic()
+                            waiting_for_frame = False
                     if self.stopping(): cancelled = True
-                    if time.monotonic() - started >= timeout: timed_out = True
+                    if not waiting_for_frame and time.monotonic() - started >= timeout: timed_out = True
                     if cancelled or timed_out or guard_error is not None:
                         stop_path.touch(exist_ok=True)
                         if stopping_at is None: stopping_at = time.monotonic()

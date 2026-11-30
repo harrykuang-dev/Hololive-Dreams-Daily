@@ -205,3 +205,20 @@ def test_multiplayer_rejects_less_than_the_configured_cost(available, cost, ener
     snapshot = replace(state(scene='multi_ready'), cost=cost, resource=ResourceObservation(available, 10))
     with pytest.raises(LiveBlocked, match='完整體力'):
         validate_live_start(TaskConfig('multi_live', multiplier=3), snapshot, energy=energy)
+
+
+def test_live_waits_for_a_fresh_energy_read_before_the_only_click():
+    from daily.navigation import wait_for_frame
+
+    good = state()
+    frames = iter([replace(good, resource=ResourceObservation(None, None)),
+                   replace(good, resource=ResourceObservation(54, 10), cost=9)])
+    control, clicks = controls(good)
+    pauses = []
+    control.nav.inputs.pause = lambda delay: pauses.append((delay, len(clicks)))
+    control.read = lambda _: next(frames)
+    config = TaskConfig('solo_live', rounds=1, multiplier=9)
+    _, checked = wait_for_frame(control.nav, lambda frame: control.start(config, observation=frame))
+    assert checked.effective_cost == 9
+    assert pauses == [(.2, 0)]
+    assert clicks == [(1150, 650)]

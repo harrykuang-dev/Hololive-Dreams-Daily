@@ -82,7 +82,7 @@ def test_routine_handles_only_the_requested_tasks(tmp_path, monkeypatch, resume_
 def test_daily_solo_uses_current_balance_and_requires_observed_zero(
         monkeypatch, observed, expected_multipliers, status):
     setup = SimpleNamespace(scene='solo_setup')
-    nav = SimpleNamespace(to_solo_setup=lambda: setup, save=lambda *_: 'proof.png')
+    nav = SimpleNamespace(to_solo_setup=lambda: setup, observe=lambda: setup, save=lambda *_: 'proof.png')
     runner = live.SoloLiveRunner(nav)
     balances = iter(observed)
     current = None

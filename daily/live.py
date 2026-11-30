@@ -10,11 +10,11 @@ import numpy as np
 from .contracts import AutoObservation, ResourceObservation, TaskResult, TaskStatus
 from .guarded_click import LIVE_START_ROI
 from .inputs import Cancelled, InputFailure
-from .navigation import NavigationError
+from .navigation import NavigationError, wait_for_frame
 from .resources import (EnergySettings, ResourceUnavailable, parse_consumption, read_one, read_setup_cost,
                         read_energy_balance, record_post_round_energy)
 from .vision import parse_remaining
-from .live_validation import LiveBlocked, LiveState, validate_live_start
+from .live_validation import LiveBlocked, LiveState, LiveUnconfirmed, validate_live_start
 from .auto_deadline import CountdownObservation
 
 
@@ -66,11 +66,13 @@ class LiveControls:
         expected = {'solo_live': 'solo_setup', 'multi_live': 'multi_ready'}.get(config.task)
         if observation is None:
             observation = self.nav.observe()
-        if expected is None or observation.scene != expected:
-            raise LiveBlocked('Live 開始畫面不符，未開始遊玩')
+        if expected is None:
+            raise LiveBlocked('不支援此 Live 任務')
+        if observation.scene != expected:
+            raise LiveUnconfirmed('尚未確認 Live 開始畫面')
         buttons = self.nav.text(observation, '決定$', LIVE_START_ROI)
         if len(buttons) != 1:
-            raise LiveBlocked('無法唯一確認 Live 決定按鈕')
+            raise LiveUnconfirmed('無法唯一確認 Live 決定按鈕')
         state = self.read(observation)
         proof = validate_live_start(config, state, budget_remaining, energy=energy)
         state = proof.state
@@ -87,6 +89,10 @@ class LiveControls:
             self.nav.inputs.click(int(x+w/2), int(y+h/2), before_post=lambda:
                 validate_live_start(config, state, budget_remaining, energy=energy))
         else:
+            validate_live_start(config, state, budget_remaining, energy=energy)
+            if remaining_seconds is not None:
+                auto_supervisor.observe(CountdownObservation(
+                    state.auto.scene, state.auto.captured_at, remaining_seconds=remaining_seconds))
             permit = auto_supervisor.prepare_start(config, state, budget_remaining, energy=energy)
             timer = {} if remaining_seconds is None else {'remaining_seconds': remaining_seconds}
             auto_supervisor.perform_start(permit, int(x+w/2), int(y+h/2), **timer)
@@ -132,7 +138,8 @@ class SoloLiveRunner:
                 self.progress(TaskResult(TaskStatus.RUNNING, f'準備開始第 {number} 局 Auto Live',
                                          completed, evidence, pending_round=True))
                 pending = True
-                state = self.controls.start(config, budget, energy=energy)
+                _, state = wait_for_frame(self.nav, lambda frame: self.controls.start(
+                    config, budget, energy=energy, observation=frame))
                 spent += state.effective_cost
                 self.progress(TaskResult(TaskStatus.RUNNING, f'第 {number} 局由遊戲內建 Auto 遊玩中',
                                          completed, evidence, pending_round=True))
@@ -169,21 +176,16 @@ class SoloLiveRunner:
 
     def stable_balance(self, observation):
         previous = None
-        deadline = time.monotonic()+5
-        while observation.scene == 'solo_setup':
-            balance = read_energy_balance(self.nav, observation)
-            if balance.permits(0):
+        while True:
+            balance = read_energy_balance(self.nav, observation) if observation.scene == 'solo_setup' else None
+            if balance is not None and balance.permits(0):
                 if balance == previous:
                     return observation, balance
                 previous = balance
             else:
                 previous = None
-            if time.monotonic() >= deadline:
-                break
             self.nav.inputs.pause(.2)
             observation = self.nav.observe()
-        self.nav.save(observation, 'solo-live-energy-unconfirmed')
-        raise ResourceUnavailable('無法確認單人 Live 體力，已停止開歌')
 
     def wait_auto_result(self, timeout=600):
         deadline = time.monotonic()+timeout

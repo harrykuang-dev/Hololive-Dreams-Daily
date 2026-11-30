@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import pytest
 
 from daily import holowork
+from daily.inputs import Cancelled
 from daily.holowork import HoloWorkRunner, WorkView, button_map
 from daily.navigation import NavigationError
 
@@ -18,8 +19,16 @@ def view(kind, *, scores=(), empty=()):
 
 def runner_for(views, monkeypatch):
     clicks, saved = [], []
+    pauses = 0
+
+    def pause(_):
+        nonlocal pauses
+        pauses += 1
+        if pauses >= len(views) + 5:
+            raise Cancelled('cancelled while waiting for a confirmed screen')
+
     navigator = SimpleNamespace(inputs=SimpleNamespace(click=lambda x, y: clicks.append((x, y)),
-                                                       pause=lambda duration: None),
+                                                       pause=pause),
                                 save=lambda observation, name: saved.append(name) or name + '.png')
     runner = HoloWorkRunner(navigator)
     remaining = iter(views)
@@ -55,16 +64,16 @@ def test_partial_team_is_preserved_without_recommend_or_dispatch(monkeypatch):
 
 def test_unknown_state_with_same_header_cannot_confirm_working(monkeypatch):
     runner, clicks, saved = runner_for([view('unknown')], monkeypatch)
-    with pytest.raises(NavigationError, match='逾時'):
+    with pytest.raises(Cancelled):
         runner.run()
-    assert not clicks and saved == ['holowork-stalled']
+    assert not clicks and not saved
 
 
 def test_dispatch_is_not_retried_when_confirmation_is_missing(monkeypatch):
     assignment = view('assignment', scores=(100, 200, 300), empty=(0, 0, 0))
     runner, clicks, _ = runner_for([assignment, view('unknown')], monkeypatch)
     runner.stable_assignment = lambda view: view
-    with pytest.raises(NavigationError, match='逾時'):
+    with pytest.raises(Cancelled):
         runner.run()
     assert clicks == [(BUTTONS['決定'][0] + 40, 635)]
 

@@ -131,17 +131,11 @@ class ParkRunner:
         camera_gains = []
         for segment in range(27):
             view = self.read(self.nav.observe(), place)
-            deadline = time.monotonic()+5
-            while view.kind == 'unknown' and time.monotonic() < deadline:
+            while view.kind == 'unknown' or (view.kind == 'prompt_loading' and view.signature == 'target'):
                 self.nav.inputs.pause(.2)
                 view = self.read(self.nav.observe(), place)
             if view.kind == 'entry':
                 return view
-            if view.kind == 'prompt_loading' and view.signature == 'target':
-                # The on-screen E and target label are already in range.
-                # Keep the camera still until the last visual cue is verified.
-                self.nav.inputs.pause(.2)
-                continue
             if place.key == 'park_gift_holo_house' and view.kind in ('park', 'prompt_loading'):
                 deadline = time.monotonic()+3
                 while True:
@@ -234,8 +228,7 @@ class ParkRunner:
 
     def consume(self, place, before_input=lambda: None):
         view = self.read(self.nav.observe(), place)
-        deadline = time.monotonic()+3
-        while view.kind in ('park', 'prompt_loading') and time.monotonic() < deadline:
+        while view.kind in ('unknown', 'park', 'prompt_loading'):
             self.nav.inputs.pause(.2)
             view = self.read(self.nav.observe(), place)
         if view.kind != 'entry':

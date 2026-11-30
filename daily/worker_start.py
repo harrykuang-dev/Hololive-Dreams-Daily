@@ -19,7 +19,7 @@ def authorize_start(path: Path, job_id: str, metadata=None):
 
 def wait_for_start(path: Path, job_id: str, stopped, *, timeout=30,
                    clock=lambda: datetime.now(timezone.utc)):
-    deadline = time.monotonic()+timeout
+    deadline = None if timeout is None else time.monotonic()+timeout
     while True:
         if stopped():
             raise InterruptedError('Worker start cancelled')
@@ -39,6 +39,6 @@ def wait_for_start(path: Path, job_id: str, stopped, *, timeout=30,
             if stopped():
                 raise InterruptedError('Worker start cancelled')
             return decision
-        if time.monotonic() >= deadline:
+        if deadline is not None and time.monotonic() >= deadline:
             raise StartAuthorizationError('No start authorization before timeout')
         time.sleep(.02)

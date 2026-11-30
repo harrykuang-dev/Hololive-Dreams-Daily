@@ -95,8 +95,8 @@ class RewardsRunner:
         state = cyan_button_state(observation.image, button)
         return RewardView(observation, page, state, button)
 
-    def stable(self, page, *, states=('claimable', 'empty'), timeout=12):
-        deadline, previous, since = time.monotonic()+timeout, None, None
+    def stable(self, page, *, states=('claimable', 'empty')):
+        previous, since = None, None
         while True:
             view = self.read()
             key = (view.page, view.state)
@@ -107,9 +107,6 @@ class RewardsRunner:
                     return view
             else:
                 previous, since = None, None
-            if time.monotonic() >= deadline:
-                self.nav.save(view.observation, 'reward-state-unknown')
-                raise NavigationError(f'無法確認領獎頁狀態：{page}')
             self.nav.inputs.pause(.15)
 
     def collect(self, page):

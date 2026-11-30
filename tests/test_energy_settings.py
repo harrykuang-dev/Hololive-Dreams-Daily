@@ -46,8 +46,8 @@ def test_insufficient_budget_cancels_energy_settings_without_confirming():
 def test_paid_capacity_and_explicit_budget_are_used_together():
     calls = []
     nav = SimpleNamespace(open_energy_settings=lambda task: object(),
-                          click_text=lambda *a, **k: calls.append('confirm'),
-                          text=lambda *a, **k: [SimpleNamespace(text='×120×5', box=(850, 590, 150, 30))])
+                          click_text=lambda *a, **k: calls.append('confirm') or SimpleNamespace(scene='cooking_setup'),
+                          text=lambda *a, **k: [SimpleNamespace(text='×120', box=(850, 590, 150, 30))])
     settings = EnergySettings(nav)
     settings.read = lambda observation: EnergySelection(4, 120, ResourceObservation(180, 200))
     settings.wait_read = lambda ob: (ob, settings.read(ob))
@@ -58,7 +58,7 @@ def test_paid_capacity_and_explicit_budget_are_used_together():
 def test_observed_zero_cost_can_be_confirmed_with_zero_budget_and_no_energy():
     calls = []
     nav = SimpleNamespace(open_energy_settings=lambda task: object(),
-                          click_text=lambda *a, **k: calls.append('confirm'),
+                          click_text=lambda *a, **k: calls.append('confirm') or SimpleNamespace(scene='solo_setup'),
                           text=lambda *a, **k: [SimpleNamespace(text='×0', box=(850, 590, 150, 30))])
     settings = EnergySettings(nav)
     settings.wait_read = lambda ob: (ob, EnergySelection(1, 0, ResourceObservation(0, 20)))
@@ -69,7 +69,7 @@ def test_observed_zero_cost_can_be_confirmed_with_zero_budget_and_no_energy():
 def test_explicit_empty_energy_policy_uses_zero_effective_cost_without_changing_nominal_setting():
     calls = []
     nav = SimpleNamespace(open_energy_settings=lambda task: object(),
-                          click_text=lambda *a, **k: calls.append('confirm'),
+                          click_text=lambda *a, **k: calls.append('confirm') or SimpleNamespace(scene='solo_setup'),
                           text=lambda ob, expected, roi: [SimpleNamespace(
                               text='0/20' if roi == (1025, 25, 145, 60) else '×0', box=(850, 590, 150, 30))])
     settings = EnergySettings(nav)

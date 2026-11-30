@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import pytest
 
 from daily import rewards
+from daily.inputs import Cancelled
 from daily.rewards import RewardView, RewardsRunner
 from daily.navigation import NavigationError
 
@@ -41,7 +42,11 @@ def test_claim_not_repeated_without_positive_confirmation(monkeypatch):
 
 def test_wrong_page_with_shared_header_cannot_authorize_claim(monkeypatch):
     runner, clicks, _ = make_runner(monkeypatch, [view(page='pass')])
-    with pytest.raises(NavigationError, match='無法確認'):
+    def cancel_wait(_):
+        raise Cancelled('cancelled while still on the wrong reward page')
+
+    runner.nav.inputs.pause = cancel_wait
+    with pytest.raises(Cancelled):
         runner.collect('daily')
     assert not clicks
 

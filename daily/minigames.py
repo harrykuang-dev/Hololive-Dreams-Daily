@@ -2,8 +2,8 @@
 from dataclasses import asdict
 import time
 
-from .navigation import NavigationError
-from .resources import ResourceUnavailable, parse_fraction, read_one, read_setup_cost
+from .navigation import FrameUnconfirmed, NavigationError
+from .resources import ResourceUnavailable, read_energy_balance, read_setup_cost
 
 
 def start_minigame(nav, task, status, energy, budget, before_input=lambda: None):
@@ -14,20 +14,21 @@ def start_minigame(nav, task, status, energy, budget, before_input=lambda: None)
         raise NavigationError('小遊戲模組尚未確認擷取就緒')
     observation = nav.observe()
     if observation.scene != scene:
-        raise NavigationError('小遊戲開始前畫面不符')
+        raise FrameUnconfirmed('尚未確認小遊戲開始前畫面')
     buttons = nav.text(observation, '^遊玩$', (980, 610, 260, 85))
-    resource = parse_fraction(read_one(nav, observation, '[0-9].*[/／].*[0-9]', (1025, 25, 145, 60)))
+    resource = read_energy_balance(nav, observation)
     displayed_cost = read_setup_cost(nav, observation)
     cost = energy.cost_at_setup(displayed_cost, resource)
-    if len(buttons) != 1:
-        raise NavigationError('無法唯一確認小遊戲遊玩按鈕')
+    if len(buttons) != 1 or displayed_cost is None or not resource.permits(0):
+        raise FrameUnconfirmed('尚未確認小遊戲的體力、消耗量或遊玩按鈕')
     explicit_free = energy.multiplier == 0 and energy.cost == 0
     if (cost is None or cost != energy.effective_cost or not resource.permits(cost, budget)
             or (cost == 0 and resource.available != 0 and not explicit_free)):
         raise ResourceUnavailable('小遊戲實際消耗或本次資源上限不符，未開始遊玩')
-    def check_fresh():
+    def check_fresh(*, reserved=False):
         if not 0 <= time.monotonic()-observation.captured_at <= 2:
-            raise NavigationError('小遊戲開始前的資源畫面已過期')
+            error = NavigationError if reserved else FrameUnconfirmed
+            raise error('小遊戲開始前的資源畫面已過期')
 
     check_fresh()
     metadata = {'task': task, 'cost': cost, 'displayed_cost': displayed_cost,
@@ -35,9 +36,13 @@ def start_minigame(nav, task, status, energy, budget, before_input=lambda: None)
                 'resource': asdict(resource), 'budget_remaining': budget}
     if nav.recording:
         nav.recording.mark('minigame_start_verified', **metadata)
-    before_input()
+    def authorize_input():
+        check_fresh()
+        before_input()
+        check_fresh(reserved=True)
+
     x, y, w, h = buttons[0].box
-    nav.inputs.click(int(x+w/2), int(y+h/2), before_post=check_fresh)
+    nav.inputs.click(int(x+w/2), int(y+h/2), before_post=authorize_input)
     return metadata
 
 

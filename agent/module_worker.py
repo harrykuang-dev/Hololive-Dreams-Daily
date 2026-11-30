@@ -96,7 +96,7 @@ def main():
                 authorization['ready'] = True
                 publish('ready', phase='capture_ready', backend=detector.backend)
                 try:
-                    wait_for_start(args.status.parent / 'start.json', args.job_id, cancelled)
+                    wait_for_start(args.status.parent / 'start.json', args.job_id, cancelled, timeout=None)
                     publish('running', phase='authorized')
                 except Exception as error:
                     # FocusRecovery records and swallows sink exceptions. Set
@@ -149,7 +149,7 @@ def main():
                         raise RuntimeError('Cooking capture is not ready in the foreground')
                     publish('ready', phase='capture_ready', backend=model.runtime.backend)
                     wait_for_start(args.status.parent / 'start.json', args.job_id,
-                        lambda: stopped.is_set() or args.stop.exists() or not parent_alive(args.parent_pid))
+                        lambda: stopped.is_set() or args.stop.exists() or not parent_alive(args.parent_pid), timeout=None)
                     publish('running', phase='authorized')
                     deadline = time.monotonic()+60
                     while True:

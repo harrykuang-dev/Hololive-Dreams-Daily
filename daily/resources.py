@@ -3,11 +3,10 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, replace
 import re
-import time
 import cv2
 
 from .contracts import ResourceObservation
-from .navigation import NavigationError
+from .navigation import FrameUnconfirmed, NavigationError, wait_for_frame
 from .vision import parse_remaining
 
 
@@ -150,8 +149,8 @@ class EnergySettings:
                 cost = 0
         fraction = read_one(self.nav, observation, '[0-9].*[/／].*[0-9]', (1025, 25, 145, 60))
         resource = parse_fraction(fraction)
-        if multiplier is None or cost is None:
-            raise NavigationError('無法確認能量倍率與實際消耗量')
+        if multiplier is None or cost is None or not resource.permits(0):
+            raise FrameUnconfirmed('目前畫面讀不到能量倍率、消耗量或體力')
         if multiplier == 0 and cost != 0:
             raise NavigationError('零倍率與顯示消耗量矛盾，停止調整')
         empty_energy_play = partial_energy_play = False
@@ -204,30 +203,32 @@ class EnergySettings:
                                     resource=selection.resource.__dict__, evidence=evidence)
         target_scene = {'solo_live': 'solo_setup', 'cooking': 'cooking_setup', 'jump_rope': 'jump_setup'}[task]
         setup = self.nav.click_text('energy_settings', '決定$', target_scene, roi=(970, 625, 240, 75))
-        displayed = read_setup_cost(self.nav, setup)
-        resource = selection.resource
-        if selection.empty_energy_play or selection.partial_energy_play:
-            resource = parse_fraction(read_one(self.nav, setup, '[0-9].*[/／].*[0-9]', (1025, 25, 145, 60)))
+        def read_setup(frame):
+            if frame.scene != target_scene:
+                return None
+            displayed = read_setup_cost(self.nav, frame)
+            resource = (read_energy_balance(self.nav, frame)
+                        if selection.empty_energy_play or selection.partial_energy_play else selection.resource)
+            if displayed is not None and resource.permits(0):
+                return displayed, resource
+
+        setup, (displayed, resource) = wait_for_frame(self.nav, read_setup, observation=setup)
         if selection.cost_at_setup(displayed, resource) != selection.effective_cost:
             evidence = self.nav.save(setup, 'energy-confirmed-cost-mismatch')
             raise NavigationError(f'設定後的實際消耗量不符，未開始遊玩；{evidence}')
         return selection
 
-    def wait_read(self, observation, *, changed_from=None, timeout=5):
-        deadline, previous = time.monotonic()+timeout, None
-        while True:
-            if observation.scene != 'energy_settings':
-                raise NavigationError('調整能量時畫面已改變')
+    def wait_read(self, observation, *, changed_from=None):
+        previous = None
+        def stable(frame):
+            nonlocal previous
             try:
-                selection = self.read(observation)
-            except NavigationError:
+                selection = self.read(frame) if frame.scene == 'energy_settings' else None
+            except FrameUnconfirmed:
                 selection = None
             # Digits animate after +/-; require two complete, identical reads.
             if selection is not None and selection.multiplier != changed_from and selection == previous:
-                return observation, selection
+                return selection
             previous = selection
-            if time.monotonic() >= deadline:
-                self.nav.save(observation, 'energy-value-not-stable')
-                raise NavigationError('能量數值未能穩定確認，停止調整')
-            self.nav.inputs.pause(.2)
-            observation = self.nav.observe()
+
+        return wait_for_frame(self.nav, stable, observation=observation)

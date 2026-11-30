@@ -15,7 +15,7 @@ from maa.custom_action import CustomAction
 from .contracts import ConfigurationError, TaskConfig, TaskResult, TaskStatus
 from .inputs import Cancelled
 from .journal import Journal
-from .navigation import EntryUnavailable, NavigationError, Navigator, SessionDisplaced
+from .navigation import EntryUnavailable, NavigationError, Navigator, SessionDisplaced, wait_for_frame
 from .settings import read_settings
 from .resources import ResourceUnavailable
 from .live import SoloLiveRunner
@@ -206,10 +206,8 @@ class RunDailyTask(CustomAction):
         if config.task in ('park_gifts', 'lottery'):
             return ParkRunner(navigator, progress).run(config)
         if config.task == 'connect':
-            observation = navigator.observe()
+            observation, _ = wait_for_frame(navigator, lambda frame: frame.scene)
             evidence = navigator.save(observation, 'connected')
-            if observation.scene is None:
-                raise NavigationError('已連接遊戲，但目前畫面尚未辨識；請先回到樂園')
             return TaskResult(TaskStatus.COMPLETE, f'已確認畫面：{observation.scene}', evidence=evidence)
         routes = {'fishing': navigator.to_fishing_second,
                   'high_low': navigator.to_high_low_entry,

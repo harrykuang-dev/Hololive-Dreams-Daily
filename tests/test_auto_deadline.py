@@ -88,3 +88,13 @@ def test_invalid_future_or_out_of_order_capture_cannot_extend_guard(timestamp):
     guard = AutoDeadline(100)
     assert not guard.observe(CountdownObservation('multi_matching', timestamp), now=120)
     assert guard.expired(165)
+
+
+def test_unreadable_ready_frame_keeps_observing_through_the_countdown():
+    guard = AutoDeadline(100)
+    pending = CountdownObservation('multi_ready', 160, remaining_seconds=30, waiting_for_read=True)
+    assert guard.observe(pending, now=160)
+    assert not guard.auto_verified and not guard.expired(190)
+    later = CountdownObservation('multi_ready', 188, remaining_seconds=2, waiting_for_read=True)
+    assert guard.observe(later, now=188)
+    assert guard.deadline == 192

@@ -2,6 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from daily.inputs import Cancelled
 from daily.navigation import Navigator, NavigationError
 
 
@@ -30,6 +31,10 @@ def test_missing_prompt_has_finite_movement_limit():
 
 def test_approach_cannot_move_from_unknown_screen():
     nav, calls = navigator(scene=None)
-    with pytest.raises(NavigationError, match='畫面已改變'):
+    def cancel_wait(_):
+        raise Cancelled('cancelled while waiting for a recognized park frame')
+
+    nav.inputs.pause = cancel_wait
+    with pytest.raises(Cancelled):
         nav.approach('開始釣魚')
     assert not calls

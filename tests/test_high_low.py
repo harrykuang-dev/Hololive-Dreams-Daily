@@ -6,6 +6,7 @@ from daily.high_low_worker import play
 from daily.high_low import HighLowRunner
 from daily.calendar import DailyUnavailable
 from daily.contracts import TaskConfig, TaskStatus
+from daily.inputs import Cancelled
 from daily.navigation import NavigationError
 
 
@@ -90,6 +91,8 @@ def test_high_low_waits_and_clicks_only_once_without_reading_dialogue(
 
     def pause(seconds):
         clock[0] += seconds
+        if clock[0] >= 20:
+            raise Cancelled('cancelled before table became readable')
 
     nav = SimpleNamespace(observe=observe, text=text,
         vision=SimpleNamespace(
@@ -104,7 +107,7 @@ def test_high_low_waits_and_clicks_only_once_without_reading_dialogue(
     if table_opens:
         runner.open_table()
     else:
-        with pytest.raises(NavigationError, match='未確認比大小牌桌'):
+        with pytest.raises(Cancelled):
             runner.open_table()
     assert events == ([('key', 0x45, 0), ('click', (1039, 690), 2.7)] if start_from_prompt
                       else [('click', (1039, 690), 2.5)])

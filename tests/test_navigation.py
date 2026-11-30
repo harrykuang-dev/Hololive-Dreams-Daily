@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from daily import navigation
+from daily.inputs import Cancelled
 from daily.navigation import EntryUnavailable, NavigationError, Navigator, Observation
 
 
@@ -38,8 +39,12 @@ def test_unknown_overlay_recovery_has_a_single_blank_probe(tmp_path, monkeypatch
     clock = [0]
     monkeypatch.setattr(navigation.time, 'monotonic', lambda: clock[0])
     navigator.save = lambda *args: None
-    navigator.inputs = SimpleNamespace(click=lambda *xy: events.append(xy),
-                                       pause=lambda duration: clock.__setitem__(0, clock[0]+duration))
+    def pause(duration):
+        clock[0] += duration
+        if clock[0] > 20:
+            raise Cancelled('test stopped during recognition')
+
+    navigator.inputs = SimpleNamespace(click=lambda *xy: events.append(xy), pause=pause)
     navigator.observe = lambda: home if mode == 'home' and events else unknown
     navigator.text = lambda observation, pattern, roi: (
         [SimpleNamespace(text='繼續')] if mode == 'text' and pattern == '.+' else [])
@@ -53,7 +58,8 @@ def test_unknown_overlay_recovery_has_a_single_blank_probe(tmp_path, monkeypatch
         assert navigator.to_home() is home
     else:
         for _ in range(2):
-            with pytest.raises(NavigationError):
+            clock[0] = 0
+            with pytest.raises(Cancelled):
                 navigator.to_home()
     assert events == ([(640, 697)] if mode in {'home', 'still_unknown'} else [])
 
@@ -101,12 +107,14 @@ def test_games_navigation_requires_home_and_positive_label_or_gamepad(labels, ic
     nav.wait_for = lambda scenes: Observation(None, next(iter(scenes)), 0)
     nav.text = lambda *a, **k: [SimpleNamespace(box=(814,37,29,24))] * labels
     nav.vision = SimpleNamespace(match=lambda *a: SimpleNamespace(box=(814,37,29,24)) if icon else None)
-    nav.inputs = SimpleNamespace(click=lambda *a: calls.append(a))
+    def cancel_wait(_):
+        raise Cancelled('test stopped during recognition')
+    nav.inputs = SimpleNamespace(click=lambda *a: calls.append(a), pause=cancel_wait)
     if accepted:
         assert nav.to_minigame_portal().scene == 'minigame_portal'
         assert calls == ['home', (828,49)]
     else:
-        with pytest.raises(NavigationError): nav.to_minigame_portal()
+        with pytest.raises(Cancelled): nav.to_minigame_portal()
         assert calls == ['home']
 
 
@@ -537,7 +545,7 @@ def test_title_loading_waits_for_park_without_a_blank_click(monkeypatch):
     clicks = []
     navigator.inputs = SimpleNamespace(click=lambda *args: clicks.append(args))
     original = navigator.wait_for
-    navigator.wait_for = lambda scenes, *, timeout: original(scenes, timeout=timeout, stable_for=0)
+    navigator.wait_for = lambda scenes, *, timeout=None: original(scenes, timeout=timeout, stable_for=0)
     monkeypatch.setattr(navigation.time, 'sleep', lambda seconds: None)
     assert navigator.to_home().scene == 'home'
     assert not clicks

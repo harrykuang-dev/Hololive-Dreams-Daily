@@ -83,15 +83,11 @@ class HoloWorkRunner:
             return WorkView(observation, 'working', buttons, timers=timers)
         return WorkView(observation, 'unknown', buttons)
 
-    def wait(self, kinds, *, timeout=20):
-        deadline = time.monotonic() + timeout
+    def wait(self, kinds):
         while True:
             view = self.read()
             if view.kind in kinds:
                 return view
-            if time.monotonic() >= deadline:
-                self.nav.save(view.observation, 'holowork-stalled')
-                raise NavigationError(f'holoWork 等待狀態逾時：{", ".join(sorted(kinds))}')
             self.nav.inputs.pause(.2)
 
     def click(self, view, name):
@@ -100,8 +96,7 @@ class HoloWorkRunner:
         x, y, w, h = view.buttons[name]
         self.nav.inputs.click(int(x+w/2), int(y+h/2))
 
-    def stable_assignment(self, view, *, timeout=20):
-        deadline = time.monotonic() + timeout
+    def stable_assignment(self, view):
         previous, stable_since = None, None
         while True:
             ready = (view.kind == 'assignment' and len(view.scores) >= 3
@@ -114,9 +109,6 @@ class HoloWorkRunner:
                     return view
             else:
                 previous, stable_since = None, None
-            if time.monotonic() >= deadline:
-                self.nav.save(view.observation, 'holowork-team-not-ready')
-                raise NavigationError('holoWork 隊伍或 TOTAL 數值尚未穩定，未送出派遣')
             self.nav.inputs.pause(.2)
             view = self.read()
 
@@ -151,7 +143,7 @@ class HoloWorkRunner:
         if all(score is None for score in view.scores) and all(count == 5 for count in view.empty_slots):
             self.click(view, '推薦設定')
             view = self.wait({'assignment'})
-        elif any(view.empty_slots) or any(score is None for score in view.scores):
+        elif any(view.empty_slots):
             raise NavigationError('holoWork 隊伍只有部分設定完成；保留現有成員並停止')
         view = self.stable_assignment(view)
         self.progress(TaskResult(TaskStatus.RUNNING, '已確認隊伍穩定，準備派遣 holoWork'))
