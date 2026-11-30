@@ -193,3 +193,15 @@ def test_policy_snapshot_change_cannot_fall_back_to_the_legacy_zero_energy_gate(
     with pytest.raises(LiveBlocked, match='快照'):
         control.start(TaskConfig('solo_live', multiplier=5, resource_budget=0), energy=snapshot)
     assert not calls
+
+
+@pytest.mark.parametrize('available,cost,energy', [
+    (0, 0, None),
+    (1, 1, EnergySelection(3, 3, ResourceObservation(1, 10), partial_energy_play=True)),
+])
+def test_multiplayer_rejects_less_than_the_configured_cost(available, cost, energy):
+    from daily.live_validation import validate_live_start
+
+    snapshot = replace(state(scene='multi_ready'), cost=cost, resource=ResourceObservation(available, 10))
+    with pytest.raises(LiveBlocked, match='完整體力'):
+        validate_live_start(TaskConfig('multi_live', multiplier=3), snapshot, energy=energy)

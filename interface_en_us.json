@@ -35,6 +35,7 @@
   "jump_rope_score_limit": "Jump Rope stop score (optional)",
   "invalid_score_limit": "Enter a valid value",
   "task_multi_live": "Multiplayer Live (Auto only)",
+  "task_multi_live_description": "Verifies navigation to the multiplayer mode selection screen. Matchmaking is disabled pending verification of built-in Auto and energy checks during the countdown.",
   "multi_live_rounds": "Rounds (required)",
   "multi_live_multiplier": "Consumption multiplier",
   "multi_live_resource_budget": "Resource budget (optional)",

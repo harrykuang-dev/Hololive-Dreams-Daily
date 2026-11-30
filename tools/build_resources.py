@@ -78,6 +78,14 @@ def generate():
         for lang, index in [('zh_tw', 0), ('en_us', 1)]:
             translations[lang]['task_' + task] = LABELS[task][index]
 
+        if task == 'multi_live':
+            row['description'] = '$task_multi_live_description'
+            translations['zh_tw']['task_multi_live_description'] = (
+                '目前可驗證導航至多人模式選擇。配對須在驗證倒數期間的內建 Auto 與體力保護後才能啟用。')
+            translations['en_us']['task_multi_live_description'] = (
+                'Verifies navigation to the multiplayer mode selection screen. Matchmaking is disabled '
+                'pending verification of built-in Auto and energy checks during the countdown.')
+
         def add_input(field, zh, en, *, default=None, verify=r'^[1-9][0-9]{0,2}$'):
             option_name = task + '_' + field
             input_item = {'name': field, 'label': '$' + option_name,

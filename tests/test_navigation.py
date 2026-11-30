@@ -528,3 +528,16 @@ def test_dialogue_footer_takes_priority_over_park_toolbar(tmp_path):
     navigator.text = lambda *a: [SimpleNamespace(text='E')]
     image[665:710, 975:1015] = (200, 140, 50)
     assert navigator.interpret(image).scene == 'home'
+
+
+def test_title_loading_waits_for_park_without_a_blank_click(monkeypatch):
+    navigator = Navigator.__new__(Navigator)
+    scenes = iter(['game_title_loading', 'game_title_loading', 'home'])
+    navigator.observe = lambda: Observation(None, next(scenes), 0)
+    clicks = []
+    navigator.inputs = SimpleNamespace(click=lambda *args: clicks.append(args))
+    original = navigator.wait_for
+    navigator.wait_for = lambda scenes, *, timeout: original(scenes, timeout=timeout, stable_for=0)
+    monkeypatch.setattr(navigation.time, 'sleep', lambda seconds: None)
+    assert navigator.to_home().scene == 'home'
+    assert not clicks

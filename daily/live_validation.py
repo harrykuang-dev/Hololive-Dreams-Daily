@@ -51,6 +51,8 @@ def validate_live_start(config, state, budget_remaining=None, *, energy=None, no
             or (state.cost != config.multiplier and not zero_energy
                 and not (partial_policy and state.cost == energy.effective_cost))):
         raise LiveBlocked('Live 實際消耗量與使用者設定不符')
+    if config.task == 'multi_live' and effective_cost != config.multiplier:
+        raise LiveBlocked('多人 Live 必須消耗指定的完整體力，未確認開歌')
     if not state.resource.permits(effective_cost, budget_remaining):
         raise LiveBlocked('Live 現有能量或本次消耗上限不足')
     if not state.auto.permits_start(now=now):

@@ -224,6 +224,12 @@ class RunDailyTask(CustomAction):
         if config.task == 'cooking':
             data = Path(os.environ.get('PI_USER_DATA_DIR', ROOT / 'userdata')) / 'daily'
             return CookingRunner(navigator, ROOT, data, progress).run(config)
+        if config.task == 'multi_live':
+            return TaskResult(
+                TaskStatus.FAILED,
+                '多人 Live 配對尚未啟用：需先驗證倒數自動開歌前能確認內建 Auto 與實際體力消耗。',
+                evidence=evidence,
+            )
         raise NavigationError('已到達導航入口；完整任務執行尚未啟用')
 
     def run_holowork(self, navigator, progress):

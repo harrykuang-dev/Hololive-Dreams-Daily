@@ -150,7 +150,8 @@
         "multi_live_resource_budget",
         "multi_live_team",
         "multi_live_entry_only"
-      ]
+      ],
+      "description": "$task_multi_live_description"
     },
     {
       "name": "fishing",
