@@ -116,6 +116,9 @@ class RunDailyTask(CustomAction):
             config = TaskConfig.parse(raw)
             data = Path(os.environ.get('PI_USER_DATA_DIR', ROOT / 'userdata')) / 'daily'
             journal = Journal(data / 'results')
+            if config.task == 'multi_live' and not config.entry_only:
+                raise NavigationError(
+                    '多人 Live 目前僅支援入口驗證。配對、自動選曲和連打尚未啟用；未進入配對。')
             label = f'{self.session}-{config.task}'
             if video_enabled(ROOT):
                 recording = GameRecording(context.tasker.controller, recording_directory(ROOT, data), label)
@@ -230,12 +233,6 @@ class RunDailyTask(CustomAction):
         if config.task == 'cooking':
             data = Path(os.environ.get('PI_USER_DATA_DIR', ROOT / 'userdata')) / 'daily'
             return CookingRunner(navigator, ROOT, data, progress).run(config)
-        if config.task == 'multi_live':
-            return TaskResult(
-                TaskStatus.FAILED,
-                '多人 Live 配對尚未啟用：需先驗證倒數自動開歌前能確認內建 Auto 與實際體力消耗。',
-                evidence=evidence,
-            )
         raise NavigationError('已到達導航入口；完整任務執行尚未啟用')
 
     def run_holowork(self, navigator, progress):

@@ -20,7 +20,7 @@ LABELS = {
     'solo_live': ('單人 Live（僅 Auto）', 'Solo Live (Auto only)'),
     'high_low': ('High & Low', 'High & Low'),
     'jump_rope': ('跳繩', 'Jump Rope'),
-    'multi_live': ('多人 Live（僅 Auto）', 'Multiplayer Live (Auto only)'),
+    'multi_live': ('多人 Live（僅入口驗證）', 'Multiplayer Live (entry check only)'),
     'fishing': ('釣魚（第二釣點）', 'Fishing (second location)'),
     'rewards': ('集中領取獎勵', 'Claim rewards'),
 }
@@ -80,11 +80,14 @@ def generate():
 
         if task == 'multi_live':
             row['description'] = '$task_multi_live_description'
+            pipeline[entry]['focus']['Node.Action.Failed'] = '$multi_live_stopped'
             translations['zh_tw']['task_multi_live_description'] = (
-                '目前可驗證導航至多人模式選擇。配對須在驗證倒數期間的內建 Auto 與體力保護後才能啟用。')
+                '開啟「僅驗證互動入口」即可驗證多人模式選單。配對、自動選曲和連打尚未啟用。')
             translations['en_us']['task_multi_live_description'] = (
-                'Verifies navigation to the multiplayer mode selection screen. Matchmaking is disabled '
-                'pending verification of built-in Auto and energy checks during the countdown.')
+                'Enable Verify interaction entry only to check navigation to the mode selection screen. '
+                'Matchmaking, automatic song selection and repeated play are disabled.')
+            translations['zh_tw']['multi_live_stopped'] = '多人 Live 目前僅支援入口驗證，詳情請查看任務紀錄。'
+            translations['en_us']['multi_live_stopped'] = 'Multiplayer Live supports entry checks only. See the task record.'
 
         def add_input(field, zh, en, *, default=None, verify=r'^[1-9][0-9]{0,2}$'):
             option_name = task + '_' + field
