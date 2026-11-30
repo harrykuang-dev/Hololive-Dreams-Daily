@@ -20,6 +20,7 @@ from .settings import read_settings
 from .resources import ResourceUnavailable
 from .live import SoloLiveRunner
 from .auto_supervisor import AutoSupervisor
+from .watchdog_launcher import session_directory
 from .multiplayer import MultiplayerLiveRunner
 from .holowork import HoloWorkRunner
 from .recording import GameAudit, GameRecording, recording_directory, video_enabled
@@ -190,7 +191,7 @@ class RunDailyTask(CustomAction):
         if config.task == 'daily_routine':
             return self.run_routine(navigator, config, progress)
         if config.task == 'multi_live' and not config.entry_only:
-            sessions = Path(os.environ.get('PI_USER_DATA_DIR', ROOT / 'userdata')) / 'daily/auto-watch'
+            sessions = session_directory(ROOT)
             recording = navigator.recording
 
             def supervisor():

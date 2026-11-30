@@ -15,6 +15,7 @@ from .guarded_click import ClickRequest
 from .inputs import Cancelled
 from .processes import publish_status
 from .live_validation import LiveStartProof, validate_live_start
+from .watchdog_launcher import WatchdogProcess, start_from_desktop
 
 
 class AutoGuardError(RuntimeError):
@@ -110,14 +111,17 @@ class AutoSupervisor:
                           'input_protocol': 1}
                 path = self.directory/'config.json'
                 publish_status(path, config)
-                self.log = (self.directory/'watchdog.log').open('w', encoding='utf-8')
-                # Failure to break away from the caller's job is fatal BEFORE
-                # matching. A parent/turn teardown must not kill this watchdog.
-                flags = (getattr(subprocess, 'CREATE_NO_WINDOW', 0)
-                         | 0x01000000 | 0x00008000)  # BREAKAWAY_FROM_JOB | ABOVE_NORMAL_PRIORITY
-                self.process = self.launcher([str(self.python), '-I', '-B', '-X', 'utf8',
-                    str(self.root/'agent/auto_watch_worker.py'), '--config', str(path)],
-                    cwd=self.root, stdout=self.log, stderr=self.log, creationflags=flags)
+                self.process = start_from_desktop(self.root, self.python.resolve(), path)
+                if self.process is None:
+                    self.log = (self.directory/'watchdog.log').open('w', encoding='utf-8')
+                    flags = (getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+                             | 0x01000000 | 0x00008000)  # BREAKAWAY_FROM_JOB | ABOVE_NORMAL_PRIORITY
+                    try:
+                        self.process = self.launcher([str(self.python), '-I', '-B', '-X', 'utf8',
+                            str(self.root/'agent/auto_watch_worker.py'), '--config', str(path)],
+                            cwd=self.root, stdout=self.log, stderr=self.log, creationflags=flags)
+                    except PermissionError as error:
+                        raise AutoGuardError('Windows 拒絕啟動獨立倒數監督，請從日常程式桌面捷徑開啟。') from error
                 ready = self._wait({'ready'}, 18)
                 if ready.get('game_pid') != self.game.pid or ready.get('game_image') != self.game.image:
                     raise AutoGuardError('Watchdog bound a different game process')
@@ -301,4 +305,6 @@ class AutoSupervisor:
                     self.game.close()
                 if self.log is not None:
                     self.log.close()
+                if isinstance(self.process, WatchdogProcess):
+                    self.process.close()
                 self.phase = 'closed'
