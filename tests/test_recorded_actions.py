@@ -254,21 +254,3 @@ def test_saved_window_is_required_before_recording_or_navigation(recorded_action
     else:
         assert test.events == ['restore']
         assert test.result()['result']['reason'] == 'unreachable placement'
-
-
-def test_multiplayer_batch_is_rejected_before_changing_game_state(recorded_action, monkeypatch):
-    test = recorded_action
-    monkeypatch.setattr(actions, 'read_settings', lambda *args: {
-        'task': 'multi_live', 'rounds': '30', 'multiplier': '3', 'entry_only': False,
-    })
-    def unexpected(*args, **kwargs):
-        pytest.fail('A disabled multiplayer batch must leave the game alone')
-
-    monkeypatch.setattr(actions, 'wait_for_game_foreground', unexpected)
-    monkeypatch.setattr(actions, 'restore_game_window', unexpected)
-    monkeypatch.setattr(test.recording, '__init__', unexpected)
-    assert not test.action.run(test.context, test.args)
-    assert not test.events
-    result = test.result()['result']
-    assert result['status'] == 'failed' and result['completed_rounds'] == 0
-    assert '配對、自動選曲和連打尚未啟用' in result['reason']

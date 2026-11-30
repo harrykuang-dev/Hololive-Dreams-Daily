@@ -43,16 +43,20 @@ class LiveControls:
         if observation.scene != 'multi_ready':
             raise LiveBlocked('目前不是多人 Live 難度選擇畫面')
         state = self.read(observation)
+        return CountdownObservation('multi_ready', observation.captured_at,
+                                    state.auto.enabled, state.auto.remaining, self.read_timer(observation))
+
+    def read_timer(self, observation):
         labels = self.nav.text(observation, r'^[0-9]{1,2}$', (1170, 35, 100, 60))
         timer = None
         if len(labels) == 1:
             value = labels[0].text.strip()
             if value.isascii() and value.isdecimal() and 0 <= int(value) <= 30:
                 timer = int(value)
-        return CountdownObservation('multi_ready', observation.captured_at,
-                                    state.auto.enabled, state.auto.remaining, timer)
+        return timer
 
-    def start(self, config, budget_remaining=None, *, energy=None, auto_supervisor=None):
+    def start(self, config, budget_remaining=None, *, energy=None, auto_supervisor=None,
+              observation=None, remaining_seconds=None):
         if config.entry_only:
             raise LiveBlocked('入口驗證模式不會開始 Live')
         if config.task == 'multi_live' and auto_supervisor is None:
@@ -60,7 +64,8 @@ class LiveControls:
         if budget_remaining is None:
             budget_remaining = config.resource_budget
         expected = {'solo_live': 'solo_setup', 'multi_live': 'multi_ready'}.get(config.task)
-        observation = self.nav.observe()
+        if observation is None:
+            observation = self.nav.observe()
         if expected is None or observation.scene != expected:
             raise LiveBlocked('Live 開始畫面不符，未開始遊玩')
         buttons = self.nav.text(observation, '決定$', LIVE_START_ROI)
@@ -83,7 +88,8 @@ class LiveControls:
                 validate_live_start(config, state, budget_remaining, energy=energy))
         else:
             permit = auto_supervisor.prepare_start(config, state, budget_remaining, energy=energy)
-            auto_supervisor.perform_start(permit, int(x+w/2), int(y+h/2))
+            timer = {} if remaining_seconds is None else {'remaining_seconds': remaining_seconds}
+            auto_supervisor.perform_start(permit, int(x+w/2), int(y+h/2), **timer)
         return state
 
 

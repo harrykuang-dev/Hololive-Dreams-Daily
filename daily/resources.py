@@ -56,6 +56,13 @@ def read_setup_cost(nav, observation, *, multiplayer=False):
         values = [match[1] for item in items if
                   (match := re.fullmatch(r'[×xX]?\s*([0-9]{1,2})', item.text.strip()))]
         return int(values[0]) if len(values) == 1 else None
+    if multiplayer and getattr(observation, 'scene', None) == 'multi_ready':
+        # The thin separator next to ×3 can be misread as a 1. Isolate
+        # the actual cost before the separator and the reward counter.
+        items = nav.text(observation, r'^[×xX]?\s*[0-9]{1,2}$', (480, 585, 60, 39), only_rec=True)
+        values = [match[1] for item in items if
+                  (match := re.fullmatch(r'[×xX]?\s*([0-9]{1,2})', item.text.strip()))]
+        return int(values[0]) if len(values) == 1 else None
     roi = (480, 580, 180, 45) if multiplayer else (830, 580, 180, 45)
     parts = nav.text(observation, '.*', roi)
     return parse_consumption(''.join(item.text for item in sorted(parts, key=lambda item: item.box[0])))

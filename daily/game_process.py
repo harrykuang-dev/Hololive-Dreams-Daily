@@ -1,7 +1,6 @@
 """Pin one verified game process for multiplayer Auto emergency shutdown.
 
 No process is terminated at import, construction or handle acquisition.
-This is not used by the currently disabled multiplayer runner.
 """
 import ctypes
 from ctypes import wintypes

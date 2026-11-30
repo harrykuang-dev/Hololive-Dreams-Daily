@@ -1,7 +1,7 @@
 """Fresh, bounded click requests for a disposable multiplayer input process.
 
-This protocol is not connected to matchmaking. It deliberately has no rhythm,
-movement-key or arbitrary executable command.
+The lane handles matchmaking, setup and verified start clicks. It has no
+rhythm, movement-key or arbitrary executable command.
 """
 from dataclasses import dataclass
 import math

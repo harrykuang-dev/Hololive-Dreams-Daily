@@ -350,7 +350,7 @@
     "focus": {
       "Node.Action.Starting": "$starting",
       "Node.Action.Succeeded": "$finished",
-      "Node.Action.Failed": "$multi_live_stopped"
+      "Node.Action.Failed": "$failed"
     }
   },
   "DailyConfig_multi_live_entry_only": {

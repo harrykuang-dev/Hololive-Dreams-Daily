@@ -5,6 +5,7 @@ from datetime import datetime
 import json
 import os
 from pathlib import Path
+import sys
 import threading
 import time
 import uuid
@@ -18,6 +19,8 @@ from .navigation import EntryUnavailable, NavigationError, Navigator, SessionDis
 from .settings import read_settings
 from .resources import ResourceUnavailable
 from .live import SoloLiveRunner
+from .auto_supervisor import AutoSupervisor
+from .multiplayer import MultiplayerLiveRunner
 from .holowork import HoloWorkRunner
 from .recording import GameAudit, GameRecording, recording_directory, video_enabled
 from .calendar import DailyAttempts, DailyUnavailable, TEST_DELAY, game_day
@@ -116,9 +119,6 @@ class RunDailyTask(CustomAction):
             config = TaskConfig.parse(raw)
             data = Path(os.environ.get('PI_USER_DATA_DIR', ROOT / 'userdata')) / 'daily'
             journal = Journal(data / 'results')
-            if config.task == 'multi_live' and not config.entry_only:
-                raise NavigationError(
-                    '多人 Live 目前僅支援入口驗證。配對、自動選曲和連打尚未啟用；未進入配對。')
             label = f'{self.session}-{config.task}'
             if video_enabled(ROOT):
                 recording = GameRecording(context.tasker.controller, recording_directory(ROOT, data), label)
@@ -189,6 +189,16 @@ class RunDailyTask(CustomAction):
     def execute(self, navigator: Navigator, config: TaskConfig, *, progress=lambda result: None) -> TaskResult:
         if config.task == 'daily_routine':
             return self.run_routine(navigator, config, progress)
+        if config.task == 'multi_live' and not config.entry_only:
+            sessions = Path(os.environ.get('PI_USER_DATA_DIR', ROOT / 'userdata')) / 'daily/auto-watch'
+            recording = navigator.recording
+
+            def supervisor():
+                return AutoSupervisor(ROOT, Path(sys.executable), sessions, recording.hwnd,
+                                      guard=navigator.inputs.check, stopping=navigator.inputs.stopping,
+                                      trace=recording.mark)
+
+            return MultiplayerLiveRunner(navigator, supervisor, progress).run(config)
         if config.task == 'high_low' and not config.entry_only:
             data = Path(os.environ.get('PI_USER_DATA_DIR', ROOT / 'userdata')) / 'daily'
             return HighLowRunner(navigator, ROOT, data, progress).run(config)

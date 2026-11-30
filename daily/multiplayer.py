@@ -1,0 +1,205 @@
+"""Multiplayer Live with one independently supervised start per round."""
+import time
+
+from .auto_deadline import AutoDeadline, CountdownObservation
+from .auto_supervisor import AutoGuardError
+from .contracts import TaskResult, TaskStatus
+from .guarded_click import GuardedClickError
+from .inputs import Cancelled, InputFailure
+from .live import LiveControls
+from .live_validation import LiveBlocked
+from .navigation import NavigationError
+from .resources import read_energy_balance
+
+
+NEXT_ROI = (1060, 620, 180, 75)
+RESULT_ORDER = ('group', 'auto', 'rewards', 'member_exp', 'event')
+SONG_AUTO_ROI = (718, 608, 108, 61)
+REPLAY_ROI = (395, 390, 195, 100)
+
+
+def exact(nav, frame, label, roi):
+    hits = nav.text(frame, label, roi)
+    return hits[0] if len(hits) == 1 else None
+
+
+def center(hit):
+    x, y, width, height = hit.box
+    return x + width // 2, y + height // 2
+
+
+class MultiplayerLiveRunner:
+    def __init__(self, navigator, supervisor, progress=lambda _result: None):
+        self.nav, self.supervisor, self.progress = navigator, supervisor, progress
+        self.controls = LiveControls(navigator)
+
+    def run(self, config):
+        completed, pending, evidence = 0, False, None
+        budget = config.resource_budget
+        try:
+            if config.entry_only or config.team != 'current' or config.difficulty != 'current' or config.song not in ('', 'auto'):
+                raise LiveBlocked('多人 Live 使用遊戲自動設定選曲，並沿用目前的難度和隊伍')
+            frame = self.nav.to_multi_portal()
+            if not read_energy_balance(self.nav, frame).permits(config.multiplier, budget):
+                raise LiveBlocked('多人 Live 體力或本次消耗上限不足')
+            for number in range(1, config.rounds + 1):
+                replay = number > 1
+                guard = self.supervisor()
+                try:
+                    guard.prepare()
+                    # Prepare can take seconds. The click must come from a newly captured screen.
+                    frame = self.nav.observe()
+                    button = self.replay_button(frame) if replay else self.match_button(frame, config, budget)
+                    if button is None:
+                        raise LiveBlocked('無法確認多人 Live 的配對或再玩一次按鈕')
+                    pending = True
+                    self.progress(TaskResult(TaskStatus.RUNNING, f'準備多人 Auto Live 第 {number} 局',
+                                             completed, evidence, pending_round=True))
+                    guard.match(*center(button), captured_at=frame.captured_at)
+                    state = self.ready(config, budget, guard)
+                finally:
+                    guard.close()
+                if budget is not None:
+                    budget -= state.effective_cost
+                def confirmed(frame):
+                    nonlocal completed, pending, evidence
+                    evidence = self.nav.save(frame, 'multi-auto-result')
+                    completed += 1
+                    pending = False
+                    self.progress(TaskResult(TaskStatus.RUNNING, f'已確認 {completed} 局多人 Auto Live',
+                                             completed, evidence))
+
+                frame = self.finish_result(confirmed)
+                self.nav.save(frame, 'multi-live-replay')
+                if number < config.rounds:
+                    # The replay button immediately rematches. The next ready screen
+                    # must verify actual balance and Auto again before starting.
+                    if (state.resource.available - state.effective_cost < config.multiplier
+                            or budget is not None and budget < config.multiplier
+                            or state.auto.remaining <= 1):
+                        raise LiveBlocked('剩餘體力、預算或 Auto 次數不足，已停在再玩一次選單')
+            return TaskResult(TaskStatus.COMPLETE, f'已完成 {completed} 局多人 Auto Live', completed, evidence)
+        except Cancelled:
+            return TaskResult(TaskStatus.CANCELLED, '已停止多人 Live', completed, evidence, pending_round=pending)
+        except (NavigationError, InputFailure, AutoGuardError, GuardedClickError) as error:
+            return TaskResult(TaskStatus.FAILED, str(error), completed, evidence, pending_round=pending)
+
+    def match_button(self, frame, config, budget):
+        if frame.scene != 'multi_portal':
+            return None
+        if not read_energy_balance(self.nav, frame).permits(config.multiplier, budget):
+            raise LiveBlocked('多人 Live 體力或本次消耗上限不足')
+        label = exact(self.nav, frame, r'^包含\s*AUTO$', (970, 100, 122, 45))
+        # A blue filled checkbox and white check distinguish checked from the
+        # unselected white/gray control. This is only a matchmaking filter.
+        if label is None:
+            raise LiveBlocked('無法辨識多人 Live 的包含 AUTO 配對設定')
+        control = frame.image[109:136, 939:965]
+        blue = (control[:, :, 0] > 170) & (control[:, :, 1] > 110) & (control[:, :, 2] < 125)
+        white = (control.min(axis=2) > 220)
+        if not (.35 < blue.mean() and .08 < white.mean()):
+            raise LiveBlocked('請先勾選多人選單的「包含 AUTO」')
+        return exact(self.nav, frame, r'^FREE$', (660, 233, 190, 70))
+
+    def ready(self, config, budget, guard):
+        voted, last_timer = False, {}
+        while True:
+            guard.check()
+            frame = self.nav.observe()
+            if frame.scene == 'multi_ready':
+                countdown = self.controls.read_countdown(frame)
+                guard.observe(countdown)
+                if countdown.remaining_seconds is not None:
+                    if not voted:
+                        raise LiveBlocked('未在多人選曲頁確認並點擊「自動設定」')
+                    if countdown.remaining_seconds <= AutoDeadline.MARGIN + 2:
+                        raise LiveBlocked('多人倒數剩餘時間不足以驗證 Auto 和體力')
+                    return self.controls.start(config, budget, auto_supervisor=guard, observation=frame,
+                                               remaining_seconds=countdown.remaining_seconds)
+            else:
+                vote = self.automatic_song(frame) if not voted else None
+                scene = ('multi_song_select' if vote is not None else
+                         'multi_waiting' if self.waiting(frame) else None)
+                if scene is not None:
+                    timer = self.controls.read_timer(frame)
+                    if timer is not None and 0 < timer < last_timer.get(scene, 31):
+                        last_timer[scene] = timer
+                        guard.observe(CountdownObservation(scene, frame.captured_at, remaining_seconds=timer))
+                    if vote is not None and timer is not None and timer > 2:
+                        guard.click(*center(vote), captured_at=frame.captured_at)
+                        voted = True
+            self.nav.inputs.pause(.15)
+
+    def automatic_song(self, frame):
+        if frame.scene not in ('song_select', None):
+            return None
+        heading = exact(self.nav, frame, r'^搜尋$', (640, 24, 155, 56))
+        featured = exact(self.nav, frame, r'^精選$', (849, 602, 180, 74))
+        if not heading or not featured:
+            return None
+        return exact(self.nav, frame, r'^自動設[定置]$', SONG_AUTO_ROI)
+
+    def waiting(self, frame):
+        if frame.scene not in (None, 'song_select'):
+            return False
+        return bool(exact(self.nav, frame, r'^多人等待室$', (80, 38, 245, 55))
+                    and exact(self.nav, frame, r'^(?:∴\s*)?[參参]加者選曲中$', (540, 3, 225, 55)))
+
+    def replay_button(self, frame):
+        title = exact(self.nav, frame, r'^要繼續遊玩嗎\s*[？?]?$', (502, 135, 270, 59))
+        exit_button = exact(self.nav, frame, r'^退出(?:\s*遊戲)?$', (753, 400, 120, 80))
+        if title is None or exit_button is None:
+            return None
+        return exact(self.nav, frame, r'^再玩一次(?:\s*相同遊戲)?$', REPLAY_ROI)
+
+    def result_page(self, frame):
+        button = exact(self.nav, frame, r'^(?:[→➜]\s*)?下一步$', NEXT_ROI)
+        if button is None:
+            return None, None
+        if exact(self.nav, frame, r'^獲得活動獎勵$', (660, 132, 205, 58)):
+            return 'event', button
+        if exact(self.nav, frame, r'^成員\s*EXP(?:\s+[0-9]+)?$', (206, 112, 215, 60)):
+            return 'member_exp', button
+        total = exact(self.nav, frame, r'^MULTI\s*SCORE$', (285, 6, 250, 56))
+        if total is None:
+            return None, None
+        if exact(self.nav, frame, r'^AUTO\s*LIVE$', (755, 308, 225, 65)):
+            return 'auto', button
+        if exact(self.nav, frame, r'^分數獎勵$', (600, 234, 160, 56)):
+            return 'rewards', button
+        scores = self.nav.text(frame, r'^[0-9]{7,9}$', (65, 539, 1150, 51))
+        if len(scores) >= 3:
+            return 'group', button
+        return None, None
+
+    def finish_result(self, confirmed, timeout=600):
+        deadline = time.monotonic() + timeout
+        current = None
+        clicked_at, retried = 0, False
+        auto_proven = False
+        while time.monotonic() < deadline:
+            frame = self.nav.observe()
+            if self.replay_button(frame) is not None:
+                if not auto_proven:
+                    raise NavigationError('未確認多人 AUTO LIVE 成績，已停在再玩一次選單')
+                return frame
+
+            page, next_button = self.result_page(frame)
+            if page is not None:
+                next_index = RESULT_ORDER.index(page)
+                if current is None or next_index > RESULT_ORDER.index(current):
+                    if next_index > RESULT_ORDER.index('auto') and not auto_proven:
+                        raise NavigationError('未確認多人 AUTO LIVE 成績，停止結算')
+                    if page == 'auto':
+                        confirmed(frame)
+                        auto_proven = True
+                    current, retried = page, False
+                    self.nav.inputs.click(*center(next_button))
+                    clicked_at = time.monotonic()
+                    deadline = clicked_at + 30
+                elif page == current and not retried and time.monotonic() - clicked_at >= 4:
+                    self.nav.inputs.click(*center(next_button))
+                    retried = True
+            self.nav.inputs.pause(.4)
+        self.nav.save(frame, 'multi-live-settlement-timeout')
+        raise NavigationError('未確認多人 Live 結算或再玩一次的畫面')

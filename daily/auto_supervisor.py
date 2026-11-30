@@ -1,7 +1,4 @@
-"""One-round independent Auto watchdog handshake, before multiplayer input.
-
-The multiplayer runner remains disabled until native integration is accepted.
-"""
+"""One-round independent Auto watchdog handshake, before multiplayer input."""
 from dataclasses import asdict, dataclass
 import json
 import os
@@ -257,13 +254,13 @@ class AutoSupervisor:
         if checked != proof:
             raise AutoGuardError('The final Live gate proof changed')
 
-    def perform_start(self, permit, x, y):
+    def perform_start(self, permit, x, y, *, remaining_seconds=None):
         """Own the order: full proof, pre-post check, input ACK, final release."""
         with self._lock:
             try:
                 self.verify_permit(permit)
                 auto = permit.proof.state.auto
-                observed = CountdownObservation(auto.scene, auto.captured_at, auto.enabled, auto.remaining)
+                observed = CountdownObservation(auto.scene, auto.captured_at, auto.enabled, auto.remaining, remaining_seconds)
                 publish_status(self.directory/'observation.json', {
                     'job_id': self.job_id, 'observation': asdict(observed)})
                 self._wait({'armed'}, .75, accept=lambda state: state.get('ready_seen') is True

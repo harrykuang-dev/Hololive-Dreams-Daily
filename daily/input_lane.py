@@ -3,7 +3,6 @@
 Dispatch/ack access is memory-only. Pipe I/O runs on separate threads. On an
 emergency the caller closes the game first, then aborts this lane, waits for
 the owned input process to exit, and releases its known managed inputs.
-Not connected to the currently disabled multiplayer task.
 """
 from dataclasses import asdict
 import json
