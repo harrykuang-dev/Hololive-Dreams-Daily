@@ -3,9 +3,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from daily.auto_deadline import CountdownObservation
+import time
 from daily.contracts import AutoObservation, ResourceObservation, TaskConfig, TaskStatus
-from daily.live_validation import LiveState
+from daily.live_validation import LiveBlocked, LiveState
 from daily.multiplayer import MultiplayerLiveRunner, RESULT_ORDER
 
 
@@ -51,7 +51,6 @@ def test_each_multiplayer_rematch_requires_fresh_watchdog_and_auto_result(monkey
     runner.automatic_song = lambda frame: button if frame.scene == 'song' else None
     runner.waiting = lambda frame: frame.scene == 'waiting'
     runner.result_page = lambda frame: (frame.scene, button)
-    runner.controls.read_countdown = lambda frame: CountdownObservation('multi_ready', 100, True, 9, 15)
     runner.controls.read_timer = lambda frame: 15
 
     def start(config, remaining, *, auto_supervisor, observation, remaining_seconds):
@@ -74,7 +73,32 @@ def test_no_multiplayer_start_if_song_auto_setting_was_not_clicked():
     nav = SimpleNamespace(observe=lambda: observation)
     guard = SimpleNamespace(check=lambda: None, observe=lambda _: None)
     runner = MultiplayerLiveRunner(nav, None)
-    runner.controls.read_countdown = lambda frame: CountdownObservation('multi_ready', 100, True, 9, 15)
+    runner.controls.read_timer = lambda frame: 15
     runner.controls.start = lambda *args, **kwargs: pytest.fail('Started without clicking Auto song setting')
     with pytest.raises(RuntimeError, match='自動設定'):
         runner.ready(TaskConfig('multi_live', rounds=2, multiplier=3), 6, guard)
+
+
+@pytest.mark.parametrize('auto_enabled', [True, False])
+def test_late_ready_page_leaves_the_game_countdown_alone(auto_enabled):
+    now = time.monotonic()
+    frames = iter(SimpleNamespace(scene=scene, captured_at=now) for scene in ('song_select', 'multi_ready'))
+    events = []
+    nav = SimpleNamespace(observe=lambda: next(frames), inputs=SimpleNamespace(pause=lambda _: None),
+                          recording=SimpleNamespace(mark=lambda event, **_: events.append(event)))
+    guard = SimpleNamespace(check=lambda: None, observe=lambda sample: events.append(sample.scene),
+                            click=lambda *_args, **_kwargs: events.append('auto_song'))
+    runner = MultiplayerLiveRunner(nav, None)
+    runner.automatic_song = lambda _: SimpleNamespace(box=(100, 100, 10, 10))
+    runner.controls.read_timer = lambda frame: 5
+    runner.controls.read = lambda frame: LiveState(
+        AutoObservation(auto_enabled, 9, frame.scene, frame.captured_at), ResourceObservation(9, 10), 3)
+    runner.controls.start = lambda *args, **kwargs: pytest.fail('Must let the game countdown finish')
+    config = TaskConfig('multi_live', rounds=2, multiplier=3)
+    if auto_enabled:
+        assert runner.ready(config, 6, guard).effective_cost == 3
+        assert events[-1] == 'multi_auto_countdown_verified'
+    else:
+        with pytest.raises(LiveBlocked, match='Auto'):
+            runner.ready(config, 6, guard)
+    assert events[:2] == ['multi_song_select', 'auto_song']

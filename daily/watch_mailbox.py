@@ -81,8 +81,8 @@ class WatchMailbox:
             self.error = f'writer: {type(error).__name__}: {error}'[:500]
 
     def finish(self, timeout=1):
-        # Only call after the game is closed or final Auto is verified. A
-        # bounded join is cleanup, never part of a live deadline decision.
+        # The click lane is already stopped. A bounded join is cleanup,
+        # never part of a live deadline decision.
         self._stop.set()
         self._wake.set()
         for thread in self._threads:

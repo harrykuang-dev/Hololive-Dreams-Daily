@@ -1,8 +1,8 @@
 """Disposable local-controller process for guarded multiplayer UI clicks.
 
-Dispatch/ack access is memory-only. Pipe I/O runs on separate threads. On an
-emergency the caller closes the game first, then aborts this lane, waits for
-the owned input process to exit, and releases its known managed inputs.
+Dispatch and acknowledgement use memory. Pipe I/O runs on separate threads.
+Stopping the lane waits for its owned input worker to exit before releasing
+that worker's managed inputs.
 """
 from dataclasses import asdict
 import json

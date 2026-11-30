@@ -11,13 +11,13 @@ from daily.watch_mailbox import WatchMailbox, read_message
 
 
 @pytest.mark.parametrize('blocked', ['reader', 'writer'])
-def test_disk_stall_does_not_block_deadline_game_shutdown(tmp_path, monkeypatch, blocked):
+def test_disk_stall_does_not_block_input_deadline(tmp_path, monkeypatch, blocked):
     # Shorten only the TEST timer; no actual game/process backend is used.
-    monkeypatch.setattr(AutoDeadline, 'WINDOW', .4)
+    monkeypatch.setattr(AutoDeadline, 'MATCH_WINDOW', .4)
     release = threading.Event()
     stuck = threading.Event()
     armed = threading.Event()
-    stopped = threading.Event()
+    closed_handle = threading.Event()
     job = 'blocked-io-round'
     def reader(path, job_id):
         if path.name == 'observation.json' and armed.is_set() and blocked == 'reader':
@@ -35,15 +35,15 @@ def test_disk_stall_does_not_block_deadline_game_shutdown(tmp_path, monkeypatch,
                 release.wait(5)
     channel = WatchMailbox(tmp_path, job, writer, reader=reader)
     channel.start()
-    game = SimpleNamespace(pid=2, image='game', close=lambda: None,
-        emergency_stop=lambda: stopped.set() or True)
+    game = SimpleNamespace(pid=2, image='game', close=closed_handle.set,
+        emergency_stop=lambda: pytest.fail('The game must keep running'))
     start = time.monotonic()
     try:
         code = watch({'job_id': job, 'parent_pid': 1, 'game_pid': 2,
                       'game_image': 'game', 'hwnd': 3}, channel,
                      game_factory=lambda *args, **kwargs: game, alive=lambda pid: True)
         assert stuck.is_set() and not release.is_set()
-        assert code == 2 and stopped.is_set()
+        assert code == 2 and closed_handle.is_set()
         assert time.monotonic()-start < 2  # Stop occurred while disk was STILL stuck.
     finally:
         release.set()

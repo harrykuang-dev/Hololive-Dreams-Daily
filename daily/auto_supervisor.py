@@ -76,7 +76,7 @@ class AutoSupervisor:
             state = self._status()
             if state is not None:
                 name = state.get('state')
-                if name in {'failed', 'game_closed', 'closing_game', 'cancelled_before_arm'}:
+                if name in {'failed', 'input_stopped', 'cancelled_before_arm'}:
                     raise AutoGuardError(state.get('error') or state.get('reason') or name)
                 if name in expected and accept(state):
                     code = self.process.poll()
@@ -127,8 +127,8 @@ class AutoSupervisor:
                     raise AutoGuardError('Watchdog bound a different game process')
                 if ready.get('input_protocol') != 1:
                     raise AutoGuardError('Watchdog lacks the guarded input worker')
-                self.recovery = self.recovery_factory(self.process, self.hwnd, game_pid=self.game.pid,
-                    game_image=self.game.image, worker_pid=ready.get('input_worker_pid'),
+                self.recovery = self.recovery_factory(self.process, game_pid=self.game.pid,
+                    worker_pid=ready.get('input_worker_pid'),
                     worker_creation=ready.get('input_worker_creation'))
                 self.phase = 'prepared'
                 self.trace('multi_watchdog_ready', job_id=self.job_id, game_pid=self.game.pid)
@@ -144,7 +144,6 @@ class AutoSupervisor:
                 raise AutoGuardError('Matching requires a fresh prepared watchdog')
             try:
                 self._armed = True  # Treat even an uncertain arm-file write as armed.
-                self.recovery.armed.set()
                 publish_status(self.directory/'arm.json', {'job_id': self.job_id,
                     'decision': 'arm', 'captured_at': self.clock()})
                 status = self._wait({'armed'}, 3)
@@ -222,8 +221,11 @@ class AutoSupervisor:
         if self.phase != 'matching':
             raise AutoGuardError('No active matching watchdog')
         status = self._status()
+        if (status is not None and (status.get('state') == 'input_stopped'
+                or finite_number(status.get('deadline')) and self.clock() >= status['deadline'])):
+            raise AutoGuardError('多人配對或準備等待逾時；已停止程式操作，遊戲倒數照常進行')
         if (status is None or status.get('state') != 'armed' or self.process.poll() is not None
-                or not finite_number(status.get('deadline')) or self.clock() >= status['deadline']):
+                or not finite_number(status.get('deadline'))):
             raise AutoGuardError('Independent watchdog is not healthy')
         if (self.game.backend.pid_for_window(self.hwnd) != self.game.pid
                 or not self.game.backend.is_running(self.game.handle)):
@@ -288,15 +290,9 @@ class AutoSupervisor:
             if self.phase == 'closed':
                 return
             try:
-                if self._armed and self.phase != 'safe_auto' and self.game is not None:
-                    # Kill the exact retained game handle BEFORE any file/log
-                    # write can block the parent cancellation path.
-                    self.game.emergency_stop()
                 if self.process is not None and self.process.poll() is None:
-                    if not self._armed:
-                        (self.directory/'cancel_before_arm').touch(exist_ok=True)
-                    # The watchdog owns the input worker. Let it observe the
-                    # closed game and clean up before removing any handles.
+                    signal = 'abort' if self._armed else 'cancel_before_arm'
+                    (self.directory/signal).touch(exist_ok=True)
                     self.process.wait(timeout=10)
                 if self.recovery is not None:
                     self.recovery.finish()

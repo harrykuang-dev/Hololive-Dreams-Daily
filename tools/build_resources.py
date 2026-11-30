@@ -82,11 +82,11 @@ def generate():
             row['description'] = '$task_multi_live_description'
             translations['zh_tw']['task_multi_live_description'] = (
                 'GRADE 模式，選曲按「自動設定」，沿用現有隊伍、難度和體力倍率。'
-                '每局驗證遊戲內建 Auto 及實際體力消耗。若配對後無法安全開歌，倒數保護會關閉遊戲。')
+                '配對可等候一分鐘。確認遊戲內建 Auto 與體力消耗後才按「決定」，遊戲倒數照常進行。')
             translations['en_us']['task_multi_live_description'] = (
                 'GRADE mode with automatic song selection and the current team, difficulty and multiplier. '
-                'Checks in-game Auto and actual energy cost each round. The countdown guard closes the game '
-                'if a safe start cannot be confirmed after matchmaking.')
+                'Allows one minute for matchmaking. Confirms only after checking in-game Auto and energy cost. '
+                'The game countdown runs normally.')
 
         def add_input(field, zh, en, *, default=None, verify=r'^[1-9][0-9]{0,2}$'):
             option_name = task + '_' + field

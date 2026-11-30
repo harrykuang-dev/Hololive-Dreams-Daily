@@ -7,7 +7,7 @@ from .contracts import TaskResult, TaskStatus
 from .guarded_click import GuardedClickError
 from .inputs import Cancelled, InputFailure
 from .live import LiveControls
-from .live_validation import LiveBlocked
+from .live_validation import LiveBlocked, validate_live_start
 from .navigation import NavigationError
 from .resources import read_energy_balance
 
@@ -107,15 +107,21 @@ class MultiplayerLiveRunner:
             guard.check()
             frame = self.nav.observe()
             if frame.scene == 'multi_ready':
-                countdown = self.controls.read_countdown(frame)
-                guard.observe(countdown)
-                if countdown.remaining_seconds is not None:
+                timer = self.controls.read_timer(frame)
+                if timer is not None:
                     if not voted:
                         raise LiveBlocked('未在多人選曲頁確認並點擊「自動設定」')
-                    if countdown.remaining_seconds <= AutoDeadline.MARGIN + 2:
-                        raise LiveBlocked('多人倒數剩餘時間不足以驗證 Auto 和體力')
+                    if timer <= AutoDeadline.MARGIN + 2:
+                        # Near zero, leave the click lane idle and let the game start.
+                        # Only track settlement if this round already has fresh Auto and cost proof.
+                        proof = validate_live_start(config, self.controls.read(frame), budget)
+                        if recording := getattr(self.nav, 'recording', None):
+                            recording.mark('multi_auto_countdown_verified', seconds=timer,
+                                           cost=proof.state.effective_cost, auto_remaining=proof.state.auto.remaining)
+                        return proof.state
+                    guard.observe(CountdownObservation('multi_ready', frame.captured_at, remaining_seconds=timer))
                     return self.controls.start(config, budget, auto_supervisor=guard, observation=frame,
-                                               remaining_seconds=countdown.remaining_seconds)
+                                               remaining_seconds=timer)
             else:
                 vote = self.automatic_song(frame) if not voted else None
                 scene = ('multi_song_select' if vote is not None else

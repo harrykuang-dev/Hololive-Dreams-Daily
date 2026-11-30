@@ -35,7 +35,7 @@
   "jump_rope_score_limit": "Jump Rope stop score (optional)",
   "invalid_score_limit": "Enter a valid value",
   "task_multi_live": "Multiplayer Live (Auto only)",
-  "task_multi_live_description": "GRADE mode with automatic song selection and the current team, difficulty and multiplier. Checks in-game Auto and actual energy cost each round. The countdown guard closes the game if a safe start cannot be confirmed after matchmaking.",
+  "task_multi_live_description": "GRADE mode with automatic song selection and the current team, difficulty and multiplier. Allows one minute for matchmaking. Confirms only after checking in-game Auto and energy cost. The game countdown runs normally.",
   "multi_live_rounds": "Rounds (required)",
   "multi_live_multiplier": "Consumption multiplier",
   "multi_live_resource_budget": "Resource budget (optional)",

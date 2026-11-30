@@ -15,13 +15,12 @@ def fresh(message, now):
 def watch(config, channel, *, game_factory=GameProcess,
           lane_factory=None, input_worker_identity=None, alive, clock=time.monotonic, pause=time.sleep):
     game = lane = None
-    armed = safe = shutting_down = False
     publish = channel.publish
     def diagnostic(state, **details):
         try:
             publish(state, **details)
         except Exception:
-            pass  # A full/unwritable log must never prevent emergency stop.
+            pass  # Logging must never block input cleanup.
 
     def close_lane():
         if lane is not None and not lane.cleanup_complete:
@@ -29,16 +28,11 @@ def watch(config, channel, *, game_factory=GameProcess,
             if not lane.cleanup_complete:
                 raise RuntimeError('Guarded input cleanup was not confirmed')
 
-    def shutdown(reason):
-        nonlocal shutting_down
-        shutting_down = True
-        diagnostic('closing_game', reason=reason)
-        try:
-            stopped = game.emergency_stop()
-        finally:
-            close_lane()
-        diagnostic('game_closed', reason=reason, terminated=stopped)
+    def stop_clicks(reason):
+        close_lane()
+        diagnostic('input_stopped', reason=reason)
         return 2
+
     try:
         job = config['job_id']
         parent = config['parent_pid']
@@ -64,11 +58,9 @@ def watch(config, channel, *, game_factory=GameProcess,
         ready_deadline = ready_at+10
         while True:
             now = clock()
-            if not alive(parent):
-                publish('cancelled_before_arm')
-                return 2
-            if channel.flag('cancel_before_arm'):
-                publish('cancelled_before_arm')
+            if not alive(parent) or channel.flag('cancel_before_arm'):
+                close_lane()
+                diagnostic('cancelled_before_arm')
                 return 2
             if channel.error:
                 raise RuntimeError(channel.error)
@@ -77,14 +69,14 @@ def watch(config, channel, *, game_factory=GameProcess,
             if not finite_number(now):
                 raise ValueError('Invalid watchdog clock')
             if not alive(parent) or channel.flag('cancel_before_arm'):
-                publish('cancelled_before_arm')
+                close_lane()
+                diagnostic('cancelled_before_arm')
                 return 2
             if now >= ready_deadline:
                 raise TimeoutError('Watchdog was not armed before matchmaking')
             if (message and fresh(message, now) and message['captured_at'] >= ready_at
                     and message.get('decision') == 'arm'):
                 policy = AutoDeadline(now)
-                armed = True
                 publish('armed', deadline=policy.deadline)
                 heartbeat_at = now
                 break
@@ -101,16 +93,16 @@ def watch(config, channel, *, game_factory=GameProcess,
             # Cancellation/parent loss and elapsed deadlines win over an Auto
             # proof arriving in the same polling cycle.
             if policy.expired(now):
-                return shutdown('auto_verification_deadline')
+                return stop_clicks('auto_verification_deadline')
             if not alive(parent):
-                return shutdown('parent_exited_before_auto')
+                return stop_clicks('parent_exited_before_auto')
             if channel.flag('abort'):
-                return shutdown('requested_abort_before_auto')
+                return stop_clicks('requested_abort_before_auto')
             if channel.error:
                 raise RuntimeError(channel.error)
             if lane is not None:
                 if not game.backend.is_running(game.handle):
-                    return shutdown('game_exited_before_auto')
+                    return stop_clicks('game_exited_before_auto')
                 if lane.error or lane.process.poll() is not None:
                     raise RuntimeError(lane.error or 'Guarded input worker exited')
                 ack = lane.ack
@@ -140,12 +132,11 @@ def watch(config, channel, *, game_factory=GameProcess,
                         pass  # Malformed evidence cannot move the deadline.
             if policy.auto_verified:
                 close_lane()
-                safe = True
                 publish('auto_verified', deadline=policy.deadline, input_ack=input_ack)
                 return 0
             # A short ready timer may have made the deadline immediate.
             if policy.expired(clock()):
-                return shutdown('auto_verification_deadline')
+                return stop_clicks('auto_verification_deadline')
             command = channel.message('click') if lane is not None else None
             if command is not None and command != last_command:
                 purpose = command.get('purpose')
@@ -162,7 +153,7 @@ def watch(config, channel, *, game_factory=GameProcess,
                         or observed.auto_remaining <= 0 or observed.captured_at != request.captured_at):
                     raise RuntimeError('Guarded start click lacks fresh Auto evidence')
                 if request.captured_at + AutoDeadline.FRESHNESS >= policy.deadline:
-                    return shutdown('guarded_input_exceeds_deadline')
+                    return stop_clicks('guarded_input_exceeds_deadline')
                 last_sequence = lane.dispatch(command['request'])
                 last_command = command
                 input_ack = None
@@ -176,17 +167,12 @@ def watch(config, channel, *, game_factory=GameProcess,
             pause(.05)
     except BaseException as error:
         detail = f'{type(error).__name__}: {error}'
-        if armed and not safe and not shutting_down and game is not None:
-            try:
-                shutdown('watchdog_error')
-            except Exception as shutdown_error:
-                detail += f'; emergency_shutdown_failed: {shutdown_error}'
+        try:
+            close_lane()
+        except Exception as cleanup_error:
+            detail += f'; input_cleanup_failed: {cleanup_error}'
         diagnostic('failed', error=detail)
         return 1
     finally:
-        try:
-            if not armed:
-                close_lane()
-        finally:
-            if game is not None:
-                game.close()
+        if game is not None:
+            game.close()

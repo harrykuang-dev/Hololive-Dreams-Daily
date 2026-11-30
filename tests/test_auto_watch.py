@@ -29,7 +29,7 @@ def scenario(tmp_path, mode, *, failed_diagnostics=False):
         return game
     def publish(state, **details):
         states.append((state, details))
-        if failed_diagnostics and state in ('closing_game', 'game_closed', 'failed'):
+        if failed_diagnostics and state in ('input_stopped', 'failed'):
             raise OSError('disk full')
         if state == 'ready':
             write('arm.json', {'job_id': job, 'decision': 'arm', 'captured_at': now[0]})
@@ -67,18 +67,18 @@ def scenario(tmp_path, mode, *, failed_diagnostics=False):
 
 
 @pytest.mark.parametrize('mode', ['no_observations', 'wrong_job', 'stale', 'multi_ready', 'home', 'bad_observation'])
-def test_missing_or_invalid_evidence_closes_only_owned_game_at_deadline(tmp_path, mode):
+def test_missing_or_invalid_evidence_stops_clicks_at_deadline(tmp_path, mode):
     code, states, events = scenario(tmp_path, mode)
     assert code == 2
-    assert events == ['bind_own_game_handle', 'stop_exact_game', 'release_handle']
-    assert states[-1][0] == 'game_closed'
+    assert events == ['bind_own_game_handle', 'release_handle']
+    assert states[-1][0] == 'input_stopped'
     assert states[-1][1]['reason'] == 'auto_verification_deadline'
 
 
 @pytest.mark.parametrize('mode', ['parent_exit', 'abort', 'auto_parent_exit', 'auto_abort', 'slow_auto_read'])
-def test_parent_loss_and_cancel_close_game_before_unverified_auto_start(tmp_path, mode):
+def test_parent_loss_and_cancel_stop_clicks_without_closing_game(tmp_path, mode):
     code, states, events = scenario(tmp_path, mode)
-    assert code == 2 and events[-2:] == ['stop_exact_game', 'release_handle']
+    assert code == 2 and events == ['bind_own_game_handle', 'release_handle']
 
 
 def test_final_authorization_disarms_without_closing_game(tmp_path):
@@ -88,9 +88,9 @@ def test_final_authorization_disarms_without_closing_game(tmp_path):
     assert states[-1][0] == 'auto_verified'
 
 
-def test_failed_diagnostics_cannot_block_emergency_shutdown(tmp_path):
+def test_failed_diagnostics_cannot_block_handle_cleanup(tmp_path):
     code, states, events = scenario(tmp_path, 'abort', failed_diagnostics=True)
-    assert code == 2 and 'stop_exact_game' in events
+    assert code == 2 and events[-1] == 'release_handle' and 'stop_exact_game' not in events
 
 
 def test_parent_loss_before_arm_does_not_close_game(tmp_path):
@@ -168,6 +168,6 @@ def test_guarded_lane_release_is_bound_to_this_start_and_cleanup_order(mode):
         assert code == 0 and events == ['prepare_input', 'click_1', 'click_2', 'cleanup_input',
                                         'release_guard', 'close_game_handle']
     else:
-        assert code != 0 and events[-3:] == ['stop_game', 'cleanup_input', 'close_game_handle']
+        assert code != 0 and events[-2:] == ['cleanup_input', 'close_game_handle'] and 'stop_game' not in events
         assert 'release_guard' not in events
         assert ('click_2' not in events) == (mode == 'prepare_targets_start')

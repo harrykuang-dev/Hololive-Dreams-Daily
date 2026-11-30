@@ -7,7 +7,7 @@ from daily.auto_recovery import WatchdogRecovery
 from daily.game_process import GameProcessError
 
 
-@pytest.mark.parametrize('mode', ['crash', 'verified', 'unarmed', 'game_stop_failure'])
+@pytest.mark.parametrize('mode', ['crash', 'verified', 'unarmed', 'worker_wait_failure'])
 def test_watchdog_exit_recovers_only_retained_handles(mode):
     events = []
     exited = Event()
@@ -16,11 +16,6 @@ def test_watchdog_exit_recovers_only_retained_handles(mode):
     def wait_watchdog():
         assert exited.wait(2)
         return 0 if mode == 'verified' else 1
-
-    def stop_game():
-        events.append('stop_game')
-        if mode == 'game_stop_failure':
-            raise GameProcessError('Game did not exit')
 
     def terminate(handle):
         assert handle == 'retained_input'
@@ -31,6 +26,8 @@ def test_watchdog_exit_recovers_only_retained_handles(mode):
         assert handle == 'retained_input'
         worker_alive = False
         events.append('wait_input')
+        if mode == 'worker_wait_failure':
+            raise GameProcessError('Input worker wait failed')
 
     def release(process, *, exclusive_input):
         assert exclusive_input and process.poll() == 0
@@ -39,34 +36,31 @@ def test_watchdog_exit_recovers_only_retained_handles(mode):
     backend = SimpleNamespace(open_process=lambda pid: 'retained_input', creation_time=lambda handle: 123,
         is_running=lambda handle: worker_alive, terminate=terminate, wait_closed=wait_input,
         close_handle=lambda handle: events.append('close_input'))
-    game = SimpleNamespace(emergency_stop=stop_game, close=lambda: events.append('close_game'))
-    recovery = WatchdogRecovery(SimpleNamespace(pid=4, wait=wait_watchdog), 5, game_pid=6, game_image='game',
-        worker_pid=7, worker_creation=123, game_factory=lambda *a, **k: game, backend_factory=lambda: backend,
+    recovery = WatchdogRecovery(SimpleNamespace(pid=4, wait=wait_watchdog), game_pid=6,
+        worker_pid=7, worker_creation=123, backend_factory=lambda: backend,
         release_factory=lambda: SimpleNamespace(released=lambda: False, release_after_exit=release))
     if mode != 'unarmed':
-        recovery.armed.set()
         recovery.input_possible.set()
     exited.set()
 
-    if mode == 'game_stop_failure':
+    if mode == 'worker_wait_failure':
         with pytest.raises(GameProcessError, match='recovery failed'):
             recovery.finish()
     else:
         recovery.finish()
     assert events == {
-        'crash': ['stop_game', 'terminate_input', 'wait_input', 'release_inputs', 'close_game', 'close_input'],
-        'game_stop_failure': ['stop_game', 'terminate_input', 'wait_input', 'close_game', 'close_input'],
-        'unarmed': ['terminate_input', 'wait_input', 'close_game', 'close_input'],
-        'verified': ['close_game', 'close_input'],
+        'crash': ['terminate_input', 'wait_input', 'release_inputs', 'close_input'],
+        'worker_wait_failure': ['terminate_input', 'wait_input', 'close_input'],
+        'unarmed': ['terminate_input', 'wait_input', 'close_input'],
+        'verified': ['close_input'],
     }[mode]
 
 
-def test_recovery_rejects_reused_worker_pid_before_acquiring_game():
+def test_recovery_rejects_reused_worker_pid():
     handles = []
     backend = SimpleNamespace(open_process=lambda pid: 'wrong_creation', creation_time=lambda handle: 321,
                               close_handle=handles.append)
     with pytest.raises(GameProcessError, match='identity changed'):
-        WatchdogRecovery(SimpleNamespace(pid=4), 5, game_pid=6, game_image='game',
-            worker_pid=7, worker_creation=123, backend_factory=lambda: backend,
-            game_factory=lambda *a, **k: pytest.fail('Worker must be verified first'))
+        WatchdogRecovery(SimpleNamespace(pid=4), game_pid=6,
+            worker_pid=7, worker_creation=123, backend_factory=lambda: backend)
     assert handles == ['wrong_creation']

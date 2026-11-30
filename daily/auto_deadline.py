@@ -1,8 +1,4 @@
-"""Fail-closed deadline before an uncancellable multiplayer countdown.
-
-This policy does not issue input or terminate processes. A separate supervisor
-must own the exact game process before matchmaking can be enabled.
-"""
+"""Deadlines limit our multiplayer clicks while the game runs its own countdown."""
 from dataclasses import dataclass
 import math
 
@@ -25,20 +21,20 @@ class CountdownObservation:
 
 
 class AutoDeadline:
-    """At most25s after a positively observed pre-ready frame without Auto.
+    """Allow a one-minute match search plus a small capture allowance.
 
-    The game's difficulty timer is30s. Fresh pre-ready evidence can move the
-    deadline, but unknown/stale frames cannot. On the ready page a readable
-    timer can only shorten it. Verified Auto is latched for this one round.
+    Fresh song and waiting-room observations can extend preparation. Once
+    the ready timer appears, it can only shorten the window for our clicks.
     """
-    WINDOW = 25.0
+    MATCH_WINDOW = 65.0
+    PREPARATION_WINDOW = 35.0
     MARGIN = 5
     FRESHNESS = 2.0
 
     def __init__(self, now):
         if not finite_number(now):
             raise ValueError('Invalid deadline clock')
-        self.deadline = now+self.WINDOW
+        self.deadline = now+self.MATCH_WINDOW
         self.last_capture = now
         self.auto_verified = False
         self.ready_seen = False
@@ -55,7 +51,8 @@ class AutoDeadline:
             if self.ready_seen:
                 return False
             self.last_capture = observation.captured_at
-            self.deadline = observation.captured_at+self.WINDOW
+            if observation.scene != 'multi_matching':
+                self.deadline = max(self.deadline, observation.captured_at+self.PREPARATION_WINDOW)
             return True
         if observation.scene != 'multi_ready':
             return False
