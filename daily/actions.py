@@ -28,6 +28,7 @@ from .jump import JumpRunner
 from .cooking import CookingRunner
 from .rewards import RewardsRunner
 from .window_capture import game_in_foreground, request_game_foreground
+from .window_placement import WindowPlacement, restore_game_window
 
 ROOT = Path(__file__).resolve().parents[1]
 DAILY_STEPS = (
@@ -125,9 +126,14 @@ class RunDailyTask(CustomAction):
             if (config.task == 'daily_routine'
                     or not config.entry_only and config.task in {'holowork', 'park_gifts', 'lottery', 'high_low'}):
                 wait_for_daily_window(ledger, stopping)
+            placement = WindowPlacement.load(ROOT)
+            if placement is not None:
+                resized = restore_game_window(recording.hwnd, placement, stopping)
             wait_for_game_foreground(recording.hwnd, stopping)
             recording_start_attempted = True
             recording.start()
+            if placement is not None:
+                recording.mark('game_window_verified', **vars(placement), resized=resized)
             navigator = Navigator(context, ROOT / 'resource', data / 'evidence' / self.session,
                                   recording=recording)
             navigator.daily_attempts = ledger
@@ -281,6 +287,7 @@ class RunDailyTask(CustomAction):
         data = Path(os.environ.get('PI_USER_DATA_DIR', ROOT / 'userdata')) / 'daily'
         outcomes, completed, evidence = [], 0, None
         pending = False
+        placement = WindowPlacement.load(ROOT)
         for task, label, keys in steps:
             same_day()
             navigator.inputs.check()
@@ -289,6 +296,10 @@ class RunDailyTask(CustomAction):
                 completed += 1
                 outcomes.append(f'{label}：今日已完成')
                 continue
+            if placement is not None:
+                recording = navigator.recording
+                resized = restore_game_window(recording.hwnd, placement, navigator.inputs.stopping)
+                recording.mark('game_window_verified', step=task, **vars(placement), resized=resized)
             options = TaskConfig(task, strategy=config.strategy)
 
             def update(value):

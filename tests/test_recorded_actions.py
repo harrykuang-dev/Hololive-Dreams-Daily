@@ -224,3 +224,33 @@ def test_rerunning_same_task_preserves_both_result_records(recorded_action, monk
     records = list((tmp_path / 'daily/results').glob('*.json'))
     assert len(records) == 2
     assert {json.loads(p.read_text(encoding='utf-8'))['session'] for p in records} == {first, test.action.session}
+
+
+@pytest.mark.parametrize('restores', [False, True])
+def test_saved_window_is_required_before_recording_or_navigation(recorded_action, monkeypatch, tmp_path, restores):
+    test = recorded_action
+    from daily.window_placement import WindowPlacementError
+
+    config = tmp_path / 'config'
+    config.mkdir()
+    (config / 'game-window.json').write_text(json.dumps(
+        {'left': -2000, 'top': 50, 'width': 1280, 'height': 720}), encoding='utf-8')
+
+    def restore(hwnd, placement, stopping):
+        assert hwnd == 123
+        assert (placement.left, placement.top, placement.width, placement.height) == (-2000, 50, 1280, 720)
+        assert not stopping()
+        test.events.append('restore')
+        if not restores:
+            raise WindowPlacementError('unreachable placement')
+        return True
+
+    monkeypatch.setattr(actions, 'restore_game_window', restore)
+    monkeypatch.setattr(test.action, 'execute', lambda *args, **kwargs:
+                        TaskResult(TaskStatus.COMPLETE, 'done'))
+    assert test.action.run(test.context, test.args) is restores
+    if restores:
+        assert test.events[:4] == ['restore', 'start', 'game_window_verified', 'navigator']
+    else:
+        assert test.events == ['restore']
+        assert test.result()['result']['reason'] == 'unreachable placement'

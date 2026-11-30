@@ -48,6 +48,8 @@ Once-daily attempts are recorded before the first interaction. A failed lottery 
 
 Reward collection checks daily, weekly and season missions, the pass, achievements and the gift box. Event missions are left for manual collection. The program clicks each claim once and checks that the reward was received or the button was disabled before continuing.
 
+An optional local `config/game-window.json` stores the game window placement. Set `left` and `top` to the outer window origin and `width` and `height` to the client size, all in physical pixels. Each task checks the placement before gameplay. An invalid or unreachable placement stops the task before input.
+
 Development and test copies can share daily-attempt records by setting the same absolute `attempt_directory` in their local `config/recording.json`. Preserve and merge existing records before enabling this setting. `tools/stage_dev.py` uses a shared ledger for copies under the same working directory. Without the setting, the original per-application data directory remains in use; records are not moved automatically.
 
 ## Development
