@@ -99,7 +99,7 @@ class MultiplayerLiveRunner:
         white = (control.min(axis=2) > 220)
         if not (.35 < blue.mean() and .08 < white.mean()):
             raise LiveBlocked('請先勾選多人選單的「包含 AUTO」')
-        return exact(self.nav, frame, r'^FREE$', (660, 233, 190, 70))
+        return exact(self.nav, frame, r'^GRADE$', (892, 233, 245, 70))
 
     def ready(self, config, budget, guard):
         voted, last_timer = False, {}

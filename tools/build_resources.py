@@ -81,10 +81,10 @@ def generate():
         if task == 'multi_live':
             row['description'] = '$task_multi_live_description'
             translations['zh_tw']['task_multi_live_description'] = (
-                'FREE 模式，選曲按「自動設定」，沿用現有隊伍、難度和體力倍率。'
+                'GRADE 模式，選曲按「自動設定」，沿用現有隊伍、難度和體力倍率。'
                 '每局驗證遊戲內建 Auto 及實際體力消耗。若配對後無法安全開歌，倒數保護會關閉遊戲。')
             translations['en_us']['task_multi_live_description'] = (
-                'FREE mode with automatic song selection and the current team, difficulty and multiplier. '
+                'GRADE mode with automatic song selection and the current team, difficulty and multiplier. '
                 'Checks in-game Auto and actual energy cost each round. The countdown guard closes the game '
                 'if a safe start cannot be confirmed after matchmaking.')
 

@@ -35,7 +35,7 @@
   "jump_rope_score_limit": "跳繩停止分數（可空白）",
   "invalid_score_limit": "請填入有效數值",
   "task_multi_live": "多人 Live（僅 Auto）",
-  "task_multi_live_description": "FREE 模式，選曲按「自動設定」，沿用現有隊伍、難度和體力倍率。每局驗證遊戲內建 Auto 及實際體力消耗。若配對後無法安全開歌，倒數保護會關閉遊戲。",
+  "task_multi_live_description": "GRADE 模式，選曲按「自動設定」，沿用現有隊伍、難度和體力倍率。每局驗證遊戲內建 Auto 及實際體力消耗。若配對後無法安全開歌，倒數保護會關閉遊戲。",
   "multi_live_rounds": "局數（必填）",
   "multi_live_multiplier": "消耗倍率",
   "multi_live_resource_budget": "本次消耗上限（可空白）",
