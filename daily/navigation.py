@@ -54,14 +54,26 @@ class Navigator:
         if hwnd is not None and not game_in_foreground(hwnd):
             raise NavigationError('遊戲視窗已離開前景，停止操作')
 
-    def observe(self, *, park_loading_only=False) -> Observation:
+    def _screencap(self):
         self.inputs.check()
         job = self.controller.post_screencap().wait()
         if not job.succeeded:
             raise NavigationError('無法擷取遊戲畫面')
-        self.inputs.check()
         captured = time.monotonic()
-        observation = self.interpret(job.get(), captured_at=captured, park_loading_only=park_loading_only)
+        self.inputs.check()
+        return job.get(), captured
+
+    def capture_frame(self) -> Observation:
+        """Capture for a caller that verifies its own screen controls."""
+        image, captured = self._screencap()
+        observation = Observation(self.vision.normalize(image), None, captured)
+        if self.session_displaced_notice(observation):
+            raise SessionDisplaced(self.save(observation, 'session-displaced'))
+        return observation
+
+    def observe(self, *, park_loading_only=False) -> Observation:
+        image, captured = self._screencap()
+        observation = self.interpret(image, captured_at=captured, park_loading_only=park_loading_only)
         if self.recording:
             self.recording.mark('observation', scene=observation.scene)
         if observation.scene == 'session_displaced':

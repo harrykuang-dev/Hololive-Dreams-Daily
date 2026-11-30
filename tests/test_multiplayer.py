@@ -1,10 +1,11 @@
 from collections import deque
+import time
 from types import SimpleNamespace
 
 import pytest
 
-import time
 from daily.contracts import AutoObservation, ResourceObservation, TaskConfig, TaskStatus
+from daily.guarded_click import ClickRequest
 from daily.live_validation import LiveBlocked, LiveState
 from daily.multiplayer import MultiplayerLiveRunner, RESULT_ORDER
 
@@ -12,16 +13,20 @@ from daily.multiplayer import MultiplayerLiveRunner, RESULT_ORDER
 @pytest.mark.parametrize('budget, expected_rounds', [(6, 2), (3, 1)])
 def test_each_multiplayer_rematch_requires_fresh_watchdog_and_auto_result(monkeypatch, budget, expected_rounds):
     events = []
-    pages = deque([page for number in range(2) for page in
-                   ('portal' if number == 0 else 'replay', 'song', 'waiting', 'multi_ready',
-                    *RESULT_ORDER, 'replay')])
+    now = 100.0
+    pages = deque(['portal', 'song', 'waiting', 'multi_ready', *RESULT_ORDER, 'replay',
+                   'replay', 'song', 'waiting', 'multi_ready', *RESULT_ORDER, 'replay'])
     button = SimpleNamespace(box=(100, 100, 10, 10))
 
-    def observe():
-        return SimpleNamespace(scene=pages.popleft(), captured_at=100.0)
+    def capture(classify=False):
+        nonlocal now
+        captured_at = now
+        now += 1.8 if classify else .05
+        return SimpleNamespace(scene=pages.popleft(), captured_at=captured_at)
 
     nav = SimpleNamespace(
-        to_multi_portal=lambda: SimpleNamespace(scene='portal'), observe=observe,
+        to_multi_portal=lambda: SimpleNamespace(scene='portal'),
+        observe=lambda: capture(classify=True), capture_frame=capture,
         inputs=SimpleNamespace(pause=lambda _: None, click=lambda *_: events.append('next')),
         save=lambda frame, label: label)
     monkeypatch.setattr('daily.multiplayer.read_energy_balance', lambda *_: ResourceObservation(9, 10))
@@ -33,7 +38,10 @@ def test_each_multiplayer_rematch_requires_fresh_watchdog_and_auto_result(monkey
         def check(self):
             pass
 
-        def match(self, *args, **kwargs):
+        def match(self, x, y, *, captured_at):
+            # The worker may receive the request a fraction of a second after
+            # button OCR. An extra global scene scan makes the replay stale.
+            ClickRequest('test', 1, x, y, captured_at).check_fresh(now + .15)
             events.append('match')
 
         def observe(self, evidence):
@@ -47,7 +55,14 @@ def test_each_multiplayer_rematch_requires_fresh_watchdog_and_auto_result(monkey
 
     runner = MultiplayerLiveRunner(nav, Guard)
     runner.match_button = lambda frame, *_: button if frame.scene == 'portal' else None
-    runner.replay_button = lambda frame: button if frame.scene == 'replay' else None
+    def replay_button(frame):
+        nonlocal now
+        if frame.scene == 'replay':
+            now += .25
+            return button
+        return None
+
+    runner.replay_button = replay_button
     runner.automatic_song = lambda frame: button if frame.scene == 'song' else None
     runner.waiting = lambda frame: frame.scene == 'waiting'
     runner.result_page = lambda frame: (frame.scene, button)

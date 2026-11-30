@@ -47,9 +47,14 @@ class MultiplayerLiveRunner:
                 guard = self.supervisor()
                 try:
                     guard.prepare()
-                    # Prepare can take seconds. The click must come from a newly captured screen.
-                    frame = self.nav.observe()
-                    button = self.replay_button(frame) if replay else self.match_button(frame, config, budget)
+                    # Read the replay dialog directly on a fresh frame. The global
+                    # classifier spends its OCR budget on unrelated screens here.
+                    if replay:
+                        frame = self.nav.capture_frame()
+                        button = self.replay_button(frame)
+                    else:
+                        frame = self.nav.observe()
+                        button = self.match_button(frame, config, budget)
                     if button is None:
                         raise LiveBlocked('無法確認多人 Live 的配對或再玩一次按鈕')
                     pending = True
