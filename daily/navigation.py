@@ -127,6 +127,8 @@ class Navigator:
             area = self.text(observation, '汽水泡泡灣', (65, 5, 350, 110))
             if not any('汽水泡泡灣' in getattr(item, 'text', '') for item in area):
                 scene = 'park_map'
+        if scene in (None, 'home') and self.vision.match(frame, 'notification_header_en'):
+            return Observation(frame, 'notifications', captured)
         if scene is None:
             # The park backdrop and notification badges can obscure labels.
             # The gamepad icon can stand in for its own unreadable label.
@@ -226,14 +228,12 @@ class Navigator:
 
     @staticmethod
     def park_teleport_loading(frame):
-        # Harmony Garden shows a green field, a sliding white castle, and
-        # a peach chevron. Keep the logo search wide enough for its motion.
-        field = frame[160:580, 135:415]
-        green = cv2.inRange(field, (95, 108, 42), (120, 137, 65))
-        if cv2.countNonZero(green) >= green.size * .98:
+        field = frame[160:580:4, 135:415:4]
+        mean, deviation = cv2.meanStdDev(field)
+        if deviation.max() < 9 and mean.max() - mean.min() >= 30:
             logo = frame[160:452, 545:970]
             white = cv2.inRange(logo, (235, 235, 235), (255, 255, 255))
-            chevron = cv2.inRange(frame[:, 900:1270], (148, 172, 218), (187, 205, 250))
+            chevron = cv2.inRange(frame[:, 900:1270], (145, 170, 205), (220, 232, 255))
             if (.08 <= cv2.countNonZero(white) / white.size <= .20
                     and cv2.countNonZero(chevron) >= chevron.size * .36):
                 return True
@@ -432,11 +432,9 @@ class Navigator:
         if observation.image is None:
             return False
         footer = observation.image[665:710, 975:1015]
-        blue = cv2.inRange(footer, (149, 90, 0), (255, 230, 110))
-        # A 26px blue keycap with white lettering sits in this footer, away
-        # from the ordinary interaction E in the centre-right of the park.
-        centre = blue[11:37, 7:33]
-        if cv2.countNonZero(centre) < .75 * centre.size or cv2.countNonZero(blue) > .55 * blue.size:
+        accent = cv2.inRange(cv2.cvtColor(footer, cv2.COLOR_BGR2HSV), (0, 65, 155), (179, 255, 255))
+        centre = accent[11:37, 7:33]
+        if cv2.countNonZero(centre) < .75 * centre.size or cv2.countNonZero(accent) > .55 * accent.size:
             return False
         keys = self.text(observation, '^E$', (975, 665, 40, 45))
         if sum(getattr(item, 'text', '').strip() == 'E' for item in keys) == 1:
@@ -798,6 +796,8 @@ class Navigator:
         return self.click_text('live_portal', '^MULTI$', 'multi_portal', roi=(950, 140, 250, 340))
 
     def to_minigame_portal(self):
+        if self.observe().scene == 'minigame_portal':
+            return self.wait_for({'minigame_portal'}, timeout=5)
         self.to_home()
         def games_button(frame):
             if frame.scene != 'home':
@@ -812,7 +812,7 @@ class Navigator:
 
         _, (x, y, w, h) = wait_for_frame(self, games_button, observation=self.wait_for({'home'}))
         self.inputs.click(int(x+w/2), int(y+h/2))
-        return self.wait_for({'minigame_portal'})
+        return self.wait_for({'minigame_portal'}, timeout=10)
 
     def to_solo_setup(self):
         scene = self.observe().scene
@@ -857,6 +857,8 @@ class Navigator:
                 if len(buttons) == 1:
                     return buttons[0].box
 
+        if self.vision.match(portal.image, 'portal_en'):
+            raise EntryUnavailable('此任務需要繁體中文遊戲介面，未進行消耗操作')
         _, (x, y, w, h) = wait_for_frame(self, go_button, observation=portal)
         self.inputs.click(int(x+w/2), int(y+h/2))
         return self.wait_for({destination})
@@ -909,7 +911,7 @@ class Navigator:
             menu = self.observe()
             if menu.scene != 'notifications':
                 raise NavigationError('holoWork 通知頁已變更，未嘗試其他入口')
-            buttons = self.text(menu, r'^(?:有)?[已巳]完成.*[Hh]olo\s*[Ww]ork', (20, 90, 500, 545))
+            buttons = self.text(menu, r'^(?:(?:有)?[已巳]完成.*[Hh]olo\s*[Ww]ork|Some [Hh]olo[Ww]ork is complete[!！]?$)', (20, 90, 500, 545))
             if len(buttons) == 1:
                 x, y, w, h = buttons[0].box
                 self.inputs.click(int(x+w/2), int(y+h/2))

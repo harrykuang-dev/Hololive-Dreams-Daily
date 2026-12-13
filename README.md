@@ -2,6 +2,8 @@
 
 ## Holodori-Auto v1.4.0 integration
 
+Navigation also checks glyph shapes across character themes. Reward buttons use their label, position and brightness. Live Auto and warning indicators retain their dedicated checks.
+
 On Dec 13, 2026 a recorded English-client test verified the park, portal and Raft Chess hub, then one challenge victory (46 to 47 wins, 100 to 80 energy). A separate zero-budget check rejected continuation at a cost of 20. Other game modes have not been revalidated end to end on v1.4.0.
 
 Earlier gameplay results below refer to the previous integration. Run `python tools/check_upstream.py --compare v1.1.3` to inspect the pinned tree. Initialize the submodule and run its `tools/fetch_models.py` with Python 3.13. Use separate agent and module environments pinned by `runtime-packages.lock.json`. Build fresh portable runtimes with `tools/prepare_portable_runtime.py`. Bundle checks cover all five components.

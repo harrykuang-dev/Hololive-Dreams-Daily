@@ -98,7 +98,7 @@ def build(samples: Path):
     catalog = ROOT / 'resource/anchors.json'
     if catalog.exists():
         previous = json.loads(catalog.read_text(encoding='utf-8'))
-        for key in ('home_games_dxgi', 'portal_en', 'portal_go_en'):
+        for key in ('home_games_dxgi', 'portal_en', 'portal_go_en', 'notification_header_en'):
             if key in previous:
                 entries[key] = previous[key]
     (ROOT / 'resource/anchors.json').write_text(

@@ -20,6 +20,22 @@ class Match:
     box: tuple[int, int, int, int]
 
 
+THEMED = {'home_games_button', 'home_games_dxgi', 'portal_en', 'portal_go', 'portal_go_en',
+          'minigame_portal', 'notifications', 'park_interact_key', 'park_dialogue_next',
+          'notification_header_en', 'daily_missions', 'gifts', 'achievements', 'holowork', 'map_card_close'}
+
+
+def template_scores(search, template, name):
+    scores = cv2.matchTemplate(search, template, cv2.TM_CCOEFF_NORMED)
+    if name not in THEMED:
+        return scores
+    def shape(image):
+        b, g, r = cv2.split(image)
+        return cv2.min(cv2.min(b, g), r)
+    contours = cv2.matchTemplate(shape(search), shape(template), cv2.TM_CCOEFF_NORMED)
+    return np.maximum(scores, contours) if np.std(shape(template)) > 12 else scores
+
+
 class Vision:
     def __init__(self, resources: Path):
         self.resources = resources
@@ -46,7 +62,7 @@ class Vision:
         x0, y0 = max(0, x-horizontal), max(0, y-8)
         search = frame[y0:min(720, y+h+8), x0:min(1280, x+w+horizontal)]
         template = self.images[name]
-        scores = cv2.matchTemplate(search, template, cv2.TM_CCOEFF_NORMED)
+        scores = template_scores(search, template, name)
         _, score, _, location = cv2.minMaxLoc(scores)
         if name == 'home_games_button' and score < entry['threshold'] and 'home_games_dxgi' in self.images:
             return self.match(frame, 'home_games_dxgi')
@@ -74,7 +90,7 @@ class Vision:
         x, y, w, h = roi or (0, 0, 1280, 720)
         template = self.images[name]
         th, tw = template.shape[:2]
-        scores = cv2.matchTemplate(frame[y:y+h, x:x+w], template, cv2.TM_CCOEFF_NORMED)
+        scores = template_scores(frame[y:y+h, x:x+w], template, name)
         results = []
         while len(results) < 12:
             _, score, _, location = cv2.minMaxLoc(scores)

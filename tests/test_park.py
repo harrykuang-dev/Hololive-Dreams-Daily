@@ -288,8 +288,9 @@ def test_park_loading_requires_both_borders_and_blue_pixels(blue):
     assert not Navigator.park_teleport_loading(frame)
 
 
-def test_harmony_garden_loading_requires_green_field_and_white_logo():
-    frame = np.full((720, 1280, 3), (107, 122, 52), dtype=np.uint8)
+@pytest.mark.parametrize('accent', [(107, 122, 52), (254, 170, 163), (60, 100, 250)])
+def test_park_loading_requires_uniform_field_logo_and_chevron(accent):
+    frame = np.full((720, 1280, 3), accent, dtype=np.uint8)
     assert not Navigator.park_teleport_loading(frame)
     frame[205:365, 710:840] = 255
     assert not Navigator.park_teleport_loading(frame)

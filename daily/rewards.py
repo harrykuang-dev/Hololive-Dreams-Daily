@@ -19,20 +19,23 @@ class RewardView:
     button: tuple | None = None
 
 
-def cyan_button_state(image, box):
-    """Recorded enabled buttons are bright cyan; disabled ones are dimmed.
-
-    Read the observed button rectangle, excluding its edge, badge and cursor.
-    Unknown colours/transition frames never authorize a click.
-    """
+def claim_button_state(image, box):
+    """Measure a coherent button fill next to an OCR-confirmed label."""
     x, y, w, h = map(int, box)
-    hsv = cv2.cvtColor(image[max(0, y-4):min(720, y+h+4),
-                             max(0, x-15):min(1280, x+w+15)], cv2.COLOR_BGR2HSV)
-    cyan = hsv[:, :, 2][(hsv[:, :, 0] >= 85) & (hsv[:, :, 0] <= 115)
-                          & (hsv[:, :, 1] >= 120)]
-    if cyan.size < 150:
+    patch = image[max(0, y-4):min(720, y+h+4), max(0, x-15):min(1280, x+w+15)]
+    if not patch.size:
         return 'unknown'
-    value = float(np.median(cyan))
+    hsv = cv2.cvtColor(patch, cv2.COLOR_BGR2HSV)
+    mask = hsv[:, :, 1] >= 65
+    if mask.sum() < max(150, mask.size * .28):
+        return 'unknown'
+    pixels = hsv[mask]
+    hue = np.bincount(pixels[:, 0], minlength=180).argmax()
+    distance = abs(pixels[:, 0].astype(int) - hue)
+    fill = pixels[np.minimum(distance, 180-distance) <= 10, 2]
+    if fill.size < .75 * len(pixels):
+        return 'unknown'
+    value = float(np.median(fill))
     return 'claimable' if value >= 245 else 'empty' if value <= 230 else 'unknown'
 
 
@@ -68,8 +71,7 @@ class RewardsRunner:
             for name, x in (('event_daily', 430), ('event_free', 850)):
                 underline = observation.image[170:177, x:x+320]
                 hsv = cv2.cvtColor(underline, cv2.COLOR_BGR2HSV)
-                if np.mean((hsv[:, :, 0] >= 85) & (hsv[:, :, 0] <= 115)
-                           & (hsv[:, :, 1] >= 100)) >= .25:
+                if np.mean((hsv[:, :, 1] >= 65) & (hsv[:, :, 2] >= 170)) >= .25:
                     selected.append(name)
             if len(selected) == 1:
                 page = selected[0]
@@ -92,7 +94,7 @@ class RewardsRunner:
                     return RewardView(observation, page, 'empty')
             return RewardView(observation, page, 'unknown')
         button = tuple(items[0].box)
-        state = cyan_button_state(observation.image, button)
+        state = claim_button_state(observation.image, button)
         return RewardView(observation, page, state, button)
 
     def stable(self, page, *, states=('claimable', 'empty')):

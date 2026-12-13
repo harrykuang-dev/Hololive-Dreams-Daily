@@ -92,14 +92,13 @@ class MultiplayerLiveRunner:
         if not resource.permits(config.multiplier, budget):
             raise LiveBlocked('多人 Live 體力或本次消耗上限不足')
         label = exact(self.nav, frame, r'^包含\s*AUTO$', (970, 100, 122, 45))
-        # A blue filled checkbox and white check distinguish checked from the
-        # unselected white/gray control. This is only a matchmaking filter.
         if label is None:
             return None
         control = frame.image[109:136, 939:965]
-        blue = (control[:, :, 0] > 170) & (control[:, :, 1] > 110) & (control[:, :, 2] < 125)
-        white = (control.min(axis=2) > 220)
-        if not (.35 < blue.mean() and .08 < white.mean()):
+        high, low = control.max(axis=2), control.min(axis=2)
+        fill = (high >= 170) & (high - low >= 65)
+        white = low > 220
+        if not (.35 < fill.mean() and .08 < white.mean() and white[5:22, 5:21].any()):
             raise LiveBlocked('請先勾選多人選單的「包含 AUTO」')
         return exact(self.nav, frame, r'^GRADE$', (892, 233, 245, 70))
 

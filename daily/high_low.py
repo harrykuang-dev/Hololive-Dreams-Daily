@@ -107,6 +107,8 @@ class HighLowRunner:
             if status.get('phase') != 'window_ready' or status.get('hwnd') != hwnd:
                 raise NavigationError('比大小工作程序與錄影視窗不符')
             self.open_table()
+            if getattr(self.nav, 'frames', None) is not None:
+                self.nav.frames.close()
             attempt = self.nav.daily_attempts.reserve('high_low')
             self.progress(TaskResult(TaskStatus.RUNNING, '比大小牌桌已確認，準備投注', pending_round=True))
             return {'hwnd': hwnd}

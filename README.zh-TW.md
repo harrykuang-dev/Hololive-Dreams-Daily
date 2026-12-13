@@ -2,6 +2,8 @@
 
 ## Holodori-Auto v1.4.0 整合
 
+導航會比對不同角色主題下的圖示輪廓。獎勵按鈕依文字、位置與亮度判斷。Live Auto 與警告標誌保留各自的檢查。
+
 2026 年 12 月 13 日的英文版實測錄影確認樂園、小遊戲選單與浮台棋入口，挑戰勝場由 46 增至 47，能量由 100 降至 80。另以零預算確認不會開始消耗 20 能量的下一局。其餘模式未在 v1.4.0 重新完成全程實測。
 
 下方舊實測紀錄屬於先前版本。執行 `python tools/check_upstream.py --compare v1.1.3` 可檢查鎖定版本及差異。初始化子模組後，用 Python 3.13 執行其 `tools/fetch_models.py`。依 `runtime-packages.lock.json` 分開建立代理及模組環境，再用 `tools/prepare_portable_runtime.py` 建立全新可攜環境。打包檢查包含五個模組。

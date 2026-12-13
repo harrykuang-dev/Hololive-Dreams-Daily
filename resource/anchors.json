@@ -1420,5 +1420,6 @@
       "sha256": "38700e9c87a6750de1fa3d38e2dbfc0efd363d5a6051159db3b58ccfe0f7ddce"
     },
     "sha256": "818624d3ed312e827a21ddaebd3958b8d46eb403106429f041ad088e3fa42462"
-  }
+  },
+  "notification_header_en": {"file": "anchors/notification_header_en.png", "roi": [39, 36, 218, 41], "threshold": 0.9, "scene": false, "source": {"scene": "notifications", "frame_size": [1280, 720], "sha256": "3e7303f2d7b7a52e785f1607ec385c72eb901f7d0b0689c63e8029f4a506d352"}, "sha256": "fb951ee7ac4e5493554c571d5b08fb76a0cdfbe6f357820f8e24410204ceb0ce"}
 }

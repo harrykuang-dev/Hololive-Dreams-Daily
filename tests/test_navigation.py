@@ -103,8 +103,9 @@ def test_song_selection_fallback_requires_all_three_fixed_controls(missing):
 def test_games_navigation_requires_home_and_positive_label_or_gamepad(labels, icon, accepted):
     nav = Navigator.__new__(Navigator)
     calls = []
+    nav.observe = lambda: Observation(None, 'home', 0)
     nav.to_home = lambda: calls.append('home')
-    nav.wait_for = lambda scenes: Observation(None, next(iter(scenes)), 0)
+    nav.wait_for = lambda scenes, **kwargs: Observation(None, next(iter(scenes)), 0)
     nav.text = lambda *a, **k: [SimpleNamespace(box=(814,37,29,24))] * labels
     nav.vision = SimpleNamespace(match=lambda *a: SimpleNamespace(box=(814,37,29,24)) if icon else None)
     def cancel_wait(_):
