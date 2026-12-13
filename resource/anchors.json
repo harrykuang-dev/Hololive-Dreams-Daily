@@ -1360,5 +1360,65 @@
     },
     "sha256": "7c4cd15eaf9e6847d210c1caad9ccda1152dc598aab9f51a3d1da17e55197ef2",
     "scene": false
+  },
+  "home_games_dxgi": {
+    "file": "anchors/home_games_dxgi.png",
+    "roi": [
+      814,
+      37,
+      29,
+      24
+    ],
+    "threshold": 0.9,
+    "scene": false,
+    "source": {
+      "scene": "home",
+      "frame_size": [
+        1280,
+        720
+      ],
+      "sha256": "9ba0fa00eb16de09ef77e1d4820d4bac2dbd667ff934d181f259a743f82935d8"
+    },
+    "sha256": "45687e96c49be6f2ca96fd1a143b9b62028f83fdc54bed055f638dade8a366c9"
+  },
+  "portal_en": {
+    "file": "anchors/portal_en.png",
+    "roi": [
+      27,
+      22,
+      324,
+      55
+    ],
+    "threshold": 0.92,
+    "scene": false,
+    "source": {
+      "scene": "minigame_portal",
+      "frame_size": [
+        1280,
+        720
+      ],
+      "sha256": "38700e9c87a6750de1fa3d38e2dbfc0efd363d5a6051159db3b58ccfe0f7ddce"
+    },
+    "sha256": "fb89caa338191d21b8f9fa32d4237b3bf559fbfdf2e393f74c5e2cd34217832d"
+  },
+  "portal_go_en": {
+    "file": "anchors/portal_go_en.png",
+    "roi": [
+      558,
+      581,
+      164,
+      57
+    ],
+    "threshold": 0.92,
+    "scene": false,
+    "source": {
+      "scene": "minigame_portal",
+      "frame_size": [
+        1280,
+        720
+      ],
+      "sha256": "38700e9c87a6750de1fa3d38e2dbfc0efd363d5a6051159db3b58ccfe0f7ddce"
+    },
+    "sha256": "818624d3ed312e827a21ddaebd3958b8d46eb403106429f041ad088e3fa42462"
   }
 }

@@ -94,6 +94,13 @@ def build(samples: Path):
             entries[name]['priority'] = 1
         elif name == 'energy_settings':
             entries[name]['priority'] = 2
+    # Keep independently calibrated DXGI anchors on legacy sample rebuilds.
+    catalog = ROOT / 'resource/anchors.json'
+    if catalog.exists():
+        previous = json.loads(catalog.read_text(encoding='utf-8'))
+        for key in ('home_games_dxgi', 'portal_en', 'portal_go_en'):
+            if key in previous:
+                entries[key] = previous[key]
     (ROOT / 'resource/anchors.json').write_text(
         json.dumps(entries, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     print(f'Built {len(entries)} UI anchors.')

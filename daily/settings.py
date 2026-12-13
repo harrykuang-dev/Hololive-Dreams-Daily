@@ -12,6 +12,8 @@ def defaults(task):
         values['rounds'] = '' if task in USER_ENTERED_ROUNDS else '1'
     if task in ('cooking', 'solo_live', 'multi_live', 'jump_rope'):
         values.update(multiplier='1', resource_budget='')
+    if task == 'puka_puka':
+        values['resource_budget'] = ''
     if task == 'fishing':
         values['target'] = '3'
     if task == 'high_low':

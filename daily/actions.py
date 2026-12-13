@@ -140,8 +140,8 @@ class RunDailyTask(CustomAction):
                 recording.mark('game_window_verified', **vars(placement), resized=resized)
             navigator = Navigator(context, ROOT / 'resource', data / 'evidence' / self.session,
                                   recording=recording)
-            from .capture import GameFrames
-            navigator.frames = GameFrames(recording.hwnd)
+            from .capture import NavigationFrames
+            navigator.frames = NavigationFrames(recording.hwnd)
             navigator.daily_attempts = ledger
             report(TaskResult(TaskStatus.RUNNING, '執行中'))
             params = getattr(argv, 'custom_action_param', None)
@@ -185,7 +185,7 @@ class RunDailyTask(CustomAction):
             finally:
                 self._lock.release()
         print(json.dumps(result.to_dict(), ensure_ascii=False), flush=True)
-        if result.status == TaskStatus.SKIPPED and config is not None and config.task in {'cooking', 'jump_rope'}:
+        if result.status == TaskStatus.SKIPPED and config is not None and config.task in {'cooking', 'jump_rope', 'puka_puka'}:
             # A requested game that never started must not look like a passed
             # gameplay task in the GUI. The journal retains the precise skip.
             return False

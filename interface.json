@@ -170,6 +170,7 @@
       "default_check": false,
       "option": [
         "puka_puka_rounds",
+        "puka_puka_resource_budget",
         "puka_puka_entry_only"
       ],
       "description": "$raft_help"
@@ -908,6 +909,27 @@
         "DailyConfig_puka_puka_rounds": {
           "custom_action_param": {
             "rounds": "{rounds}"
+          }
+        }
+      }
+    },
+    "puka_puka_resource_budget": {
+      "type": "input",
+      "label": "$puka_puka_resource_budget",
+      "inputs": [
+        {
+          "name": "resource_budget",
+          "label": "$puka_puka_resource_budget",
+          "pipeline_type": "string",
+          "verify": "^$|^(0|[1-9][0-9]{0,8})$",
+          "pattern_msg": "$invalid_resource_budget",
+          "default": ""
+        }
+      ],
+      "pipeline_override": {
+        "DailyConfig_puka_puka_resource_budget": {
+          "custom_action_param": {
+            "resource_budget": "{resource_budget}"
           }
         }
       }

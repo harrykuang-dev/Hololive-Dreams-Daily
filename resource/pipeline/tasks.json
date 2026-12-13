@@ -459,6 +459,14 @@
       "rounds": "1"
     }
   },
+  "DailyConfig_puka_puka_resource_budget": {
+    "recognition": "DirectHit",
+    "action": "Custom",
+    "custom_action": "RunDailyTask",
+    "custom_action_param": {
+      "resource_budget": ""
+    }
+  },
   "Daily_rewards": {
     "recognition": "DirectHit",
     "action": "Custom",

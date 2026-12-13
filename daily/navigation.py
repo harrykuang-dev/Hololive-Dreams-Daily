@@ -130,9 +130,11 @@ class Navigator:
         if scene is None:
             # The park backdrop and notification badges can obscure labels.
             # The gamepad icon can stand in for its own unreadable label.
-            toolbar = self.text(observation, r'^(遊戲|Live|任務|成就)$', (700, 15, 480, 100))
-            words = {getattr(item, 'text', '').strip() for item in toolbar} & {'遊戲', 'Live', '任務', '成就'}
-            if len(words) >= 3:
+            toolbar = self.text(observation, r'^(遊戲|Live|任務|成就|Game|Mission|Achievs|Gacha)$', (700, 15, 480, 100))
+            labels = {getattr(item, 'text', '').strip() for item in toolbar}
+            words = labels & {'遊戲', 'Live', '任務', '成就'}
+            english = labels & {'Game', 'Live', 'Mission', 'Achievs', 'Gacha'}
+            if len(words) >= 3 or (len(english) >= 3 and self.vision.match(frame, 'home_games_button')):
                 scene = 'home'
             elif (len(words) == 2 and '遊戲' not in words
                     and self.vision.match(frame, 'home_games_button')):

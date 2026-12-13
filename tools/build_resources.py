@@ -21,7 +21,7 @@ LABELS = {
     'high_low': ('High & Low', 'High & Low'),
     'jump_rope': ('跳繩', 'Jump Rope'),
     'multi_live': ('多人 Live（僅 Auto）', 'Multiplayer Live (Auto only)'),
-    'puka_puka': ('浮台棋（先開啟遊戲模式）', 'Raft Chess (open mode first)'),
+    'puka_puka': ('浮台棋（漂漂大亂鬥）', 'Raft Chess (Puka Puka Fight)'),
     'fishing': ('釣魚（第二釣點）', 'Fishing (second location)'),
     'rewards': ('集中領取獎勵', 'Claim rewards'),
 }
@@ -81,8 +81,8 @@ def generate():
 
         if task == 'puka_puka':
             row['description'] = '$raft_help'
-            translations['zh_tw']['raft_help'] = '請先進入浮台棋。僅驗證入口時，若在棋盤會試算目前局面，不落子。正式遊玩可使用現有能量，不補充。'
-            translations['en_us']['raft_help'] = 'Open Raft Chess first. Entry verification analyzes an open board without moving. Play uses available energy without refills.'
+            translations['zh_tw']['raft_help'] = '請在小遊戲選單顯示漂漂大亂鬥，或先進入浮台棋。僅驗證入口時，若在棋盤會試算目前局面，不落子。正式遊玩可使用現有能量，不補充。'
+            translations['en_us']['raft_help'] = 'Show the Puka Puka Fight card or open Raft Chess. Entry verification analyzes an open board without moving. Play uses available energy without refills.'
         if task == 'multi_live':
             row['description'] = '$task_multi_live_description'
             translations['zh_tw']['task_multi_live_description'] = (
@@ -121,6 +121,9 @@ def generate():
                       'Resource budget (optional)', default='', verify=r'^$|^(0|[1-9][0-9]{0,8})$')
             interface['option'][task + '_resource_budget']['description'] = (
                 '空白時以現有資源餘量為限；0 表示不消耗資源，不會自動補充。')
+        if task == 'puka_puka':
+            add_input('resource_budget', '能量上限（可空白）', 'Energy budget (optional)',
+                      default='', verify=r'^$|^(0|[1-9][0-9]{0,8})$')
         if task == 'fishing':
             add_input('target', '目標釣獲數', 'Target catches', default='3', verify=r'^$|^[1-9][0-9]{0,8}$')
         if task in ('high_low', 'daily_routine'):

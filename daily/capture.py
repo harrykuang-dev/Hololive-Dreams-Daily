@@ -24,3 +24,62 @@ class GameFrames:
 
     def close(self):
         self.camera.close()
+
+
+def _serve(connection, hwnd):
+    from .vision import Vision
+    with connection:
+        source = GameFrames(hwnd)
+        try:
+            while connection.recv():
+                image, stamp = source.read(fresh=True)
+                connection.send((Vision.normalize(image), stamp))
+        except (BrokenPipeError, EOFError):
+            pass
+        except Exception as error:
+            connection.send(str(error))
+        finally:
+            source.close()
+
+
+class NavigationFrames:
+    """DXGI only permits one duplication per output per process. Maa can own one."""
+    def __init__(self, hwnd):
+        self.hwnd = hwnd
+        self.process = None
+
+    def read(self, *, fresh=True, stopping=lambda: False):
+        import multiprocessing
+        if stopping():
+            raise InterruptedError()
+        if self.process is None:
+            ctx = multiprocessing.get_context('spawn')
+            self.connection, child = ctx.Pipe()
+            process = ctx.Process(target=_serve, args=(child, self.hwnd), daemon=True)
+            try:
+                process.start()
+                self.process = process
+            finally:
+                child.close()
+        self.connection.send(True)
+        deadline = time.monotonic() + 6
+        while not self.connection.poll(.05):
+            if stopping():
+                raise InterruptedError()
+            if time.monotonic() > deadline:
+                raise TimeoutError('DXGI navigation capture timed out')
+        response = self.connection.recv()
+        if isinstance(response, str):
+            raise RuntimeError(response)
+        return response
+
+    def close(self):
+        if self.process is None:
+            return
+        self.connection.close()
+        self.process.join(2)
+        if self.process.is_alive():
+            self.process.terminate()
+            self.process.join(2)
+        self.process.close()
+        self.process = None

@@ -49,9 +49,53 @@ def test_raft_analysis_does_not_count_as_play(tmp_path, monkeypatch):
         assert on_ready({'hwnd': 123}) == {'hwnd': 123}
         with pytest.raises(raft.WorkerError):
             on_ready({'hwnd': 124})
-        return NS(evidence={'summary':'A1'}, completed=1)
+        return NS(evidence={'summary':'A1'}, completed=0)
     monkeypatch.setattr(raft, 'WorkerSupervisor', lambda *a, **kw: NS(run=run))
     result = raft.run_raft(nav, tmp_path, tmp_path, TaskConfig('puka_puka', entry_only=True), None)
     assert result.status == TaskStatus.ENTRY_VERIFIED
     assert result.completed_rounds == 0
     assert 'A1' in result.reason
+
+
+def test_english_portal_uses_only_calibrated_controls():
+    import numpy as np
+    from pathlib import Path
+    from daily.vision import Vision
+    vision = Vision(Path(__file__).resolve().parents[1] / 'resource')
+    frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+    for key in ('portal_en', 'portal_go_en', 'home_games_dxgi'):
+        x, y, w, h = vision.anchors[key]['roi']
+        frame[y:y+h, x:x+w] = vision.images[key]
+    assert vision.scene(frame) == 'minigame_portal'
+    assert vision.match(frame, 'home_games_button')
+    assert len(vision.find_all(frame, 'portal_go', roi=(520, 570, 240, 85))) == 1
+    assert not vision.find_all(frame, 'portal_go', roi=(50, 570, 240, 85))
+
+
+@pytest.mark.parametrize('readings', [('×20', '×2'), ('×',), ('20',), ('×0',)])
+def test_raft_cost_rejects_uncertain_readings(readings):
+    data = iter(readings)
+    nav = NS(capture_frame=lambda: object(), text=lambda *a, **k: [NS(text=next(data))])
+    with pytest.raises(raft.ResourceUnavailable):
+        raft.read_cost(nav, 'challenge_continue')
+
+
+def test_raft_budget_is_cumulative_and_checked_before_start(tmp_path, monkeypatch):
+    for name in ('runtime/modules/python.exe', 'upstream/holodori/components/puka_puka/pilot.py'):
+        path = tmp_path/name
+        path.parent.mkdir(parents=True)
+        path.touch()
+    nav = NS(open_raft_portal=lambda: None, recording=NS(hwnd=123, mark=lambda *a, **kw: None),
+             inputs=NS(check=lambda: None), capture_frame=lambda: object(),
+             text=lambda *a, **kw: [NS(text='×20')])
+    starts = []
+    def run(config, on_ready, **kwargs):
+        assert config.rounds == 1
+        on_ready({'hwnd': 123, 'phase': 'challenge_continue'})
+        starts.append(True)
+        return NS(completed=1)
+    monkeypatch.setattr(raft, 'WorkerSupervisor', lambda *a, **kw: NS(run=run))
+    result = raft.run_raft(nav, tmp_path, tmp_path, TaskConfig('puka_puka', rounds=2, resource_budget=39),
+                           lambda result: None)
+    assert starts == [True]
+    assert result.status == TaskStatus.SKIPPED and result.completed_rounds == 1

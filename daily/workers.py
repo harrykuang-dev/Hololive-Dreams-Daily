@@ -138,7 +138,8 @@ class WorkerSupervisor:
             if exit_code != 0 or not record or record.get('state') != 'complete':
                 raise WorkerError((record or {}).get('error', '小遊戲未回報完成證據'))
             completed = record.get('completed')
-            if type(completed) is not int or completed < 1:
+            minimum = 0 if config.task == 'puka_puka' and config.entry_only else 1
+            if type(completed) is not int or completed < minimum:
                 raise WorkerError('小遊戲完成數量無效')
             self.guard()
             self.progress(record)

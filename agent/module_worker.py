@@ -30,7 +30,7 @@ def main():
     config = TaskConfig.parse(json.loads(args.config.read_text(encoding='utf-8')))
     if config.task not in ('fishing', 'jump_rope', 'cooking', 'high_low', 'puka_puka'):
         raise ValueError('Unsupported module')
-    source = args.module_root / config.task
+    source = (args.module_root / config.task).resolve()
     if not source.is_dir(): raise FileNotFoundError(source)
     sys.path[:0] = [str(source.resolve()), str(source.resolve().parents[1])]
     os.chdir(source)
@@ -80,6 +80,10 @@ def main():
                 token = wait_for_start(args.status.parent / 'start.json', args.job_id, stopped.is_set)
                 if token['metadata']['hwnd'] != game.hwnd:
                     raise RuntimeError('Raft window changed')
+                if config.resource_budget is not None and not config.entry_only:
+                    if config.rounds != 1 or scene not in {'hub', 'challenge_continue'}:
+                        raise RuntimeError('Raft budget requires one verified entry')
+                    wait_menu(game, {scene}, seconds=2, stable_for=.2)
                 if config.entry_only:
                     summary = scene
                     if scene == 'board':
@@ -88,7 +92,7 @@ def main():
                         if not move:
                             raise RuntimeError('No confirmed board recommendation')
                         summary = str(move['move'])
-                    publish('complete', completed=1, summary=summary)
+                    publish('complete', completed=0, summary=summary)
                 else:
                     def notify(phase, *values):
                         publish('running', phase=phase, details=list(map(str, values)))

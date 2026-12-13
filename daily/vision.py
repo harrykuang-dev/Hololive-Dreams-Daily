@@ -48,6 +48,8 @@ class Vision:
         template = self.images[name]
         scores = cv2.matchTemplate(search, template, cv2.TM_CCOEFF_NORMED)
         _, score, _, location = cv2.minMaxLoc(scores)
+        if name == 'home_games_button' and score < entry['threshold'] and 'home_games_dxgi' in self.images:
+            return self.match(frame, 'home_games_dxgi')
         if not np.isfinite(score) or score < entry['threshold']:
             return None
         return Match(name, score, (x0+location[0], y0+location[1], w, h))
@@ -57,6 +59,8 @@ class Vision:
                       and '_auto_on' not in name
                       and (match := self.match(frame, name))]
         if not candidates:
+            if 'portal_en' in self.images and self.match(frame, 'portal_en'):
+                return 'minigame_portal'
             return None
         highest_priority = max(self.anchors[match.name].get('priority', 0) for match in candidates)
         candidates = [match for match in candidates
@@ -78,6 +82,8 @@ class Vision:
             px, py = location
             results.append(Match(name, score, (x+px, y+py, tw, th)))
             scores[max(0,py-th):py+th, max(0,px-tw):px+tw] = -1
+        if not results and name == 'portal_go' and 'portal_go_en' in self.images:
+            return self.find_all(frame, 'portal_go_en', roi=roi)
         return sorted(results, key=lambda result: (result.box[0], result.box[1]))
 
     def auto(self, frame, scene: str, remaining_text: str | None,
