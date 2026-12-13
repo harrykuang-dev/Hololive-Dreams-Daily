@@ -8,7 +8,7 @@ def defaults(task):
     if task == 'daily_routine':
         return {'strategy': 'conservative'}
     values = {'entry_only': False}
-    if task in USER_ENTERED_ROUNDS or task == 'jump_rope':
+    if task in USER_ENTERED_ROUNDS or task in ('jump_rope', 'puka_puka'):
         values['rounds'] = '' if task in USER_ENTERED_ROUNDS else '1'
     if task in ('cooking', 'solo_live', 'multi_live', 'jump_rope'):
         values.update(multiplier='1', resource_budget='')

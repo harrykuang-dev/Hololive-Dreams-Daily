@@ -21,6 +21,7 @@ LABELS = {
     'high_low': ('High & Low', 'High & Low'),
     'jump_rope': ('跳繩', 'Jump Rope'),
     'multi_live': ('多人 Live（僅 Auto）', 'Multiplayer Live (Auto only)'),
+    'puka_puka': ('浮台棋（先開啟遊戲模式）', 'Raft Chess (open mode first)'),
     'fishing': ('釣魚（第二釣點）', 'Fishing (second location)'),
     'rewards': ('集中領取獎勵', 'Claim rewards'),
 }
@@ -78,6 +79,10 @@ def generate():
         for lang, index in [('zh_tw', 0), ('en_us', 1)]:
             translations[lang]['task_' + task] = LABELS[task][index]
 
+        if task == 'puka_puka':
+            row['description'] = '$raft_help'
+            translations['zh_tw']['raft_help'] = '請先進入浮台棋。僅驗證入口時，若在棋盤會試算目前局面，不落子。正式遊玩可使用現有能量，不補充。'
+            translations['en_us']['raft_help'] = 'Open Raft Chess first. Entry verification analyzes an open board without moving. Play uses available energy without refills.'
         if task == 'multi_live':
             row['description'] = '$task_multi_live_description'
             translations['zh_tw']['task_multi_live_description'] = (
@@ -104,7 +109,7 @@ def generate():
             translations['zh_tw']['invalid_' + field] = '請填入有效數值'
             translations['en_us']['invalid_' + field] = 'Enter a valid value'
 
-        if task in USER_ENTERED_ROUNDS or task == 'jump_rope':
+        if task in USER_ENTERED_ROUNDS or task in ('jump_rope', 'puka_puka'):
             add_input('rounds', '局數（必填）', 'Rounds (required)',
                       default=None if task in USER_ENTERED_ROUNDS else '1')
         if task in ('cooking', 'solo_live', 'multi_live', 'jump_rope'):

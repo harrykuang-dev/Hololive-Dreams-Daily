@@ -74,6 +74,13 @@ class FrameRecording:
 
     def _capture(self):
         self.check_window()
+        from .capture import GameFrames
+        if isinstance(self.controller, GameFrames):
+            image, timestamp = self.controller.read()
+            self.check_window()
+            if time.monotonic() - timestamp > self.MAX_FRAME_AGE:
+                raise RecordingError('DXGI 錄影畫面過期')
+            return Vision.normalize(image)
         job = self.controller.post_screencap().wait()
         self.check_window()
         if not job.succeeded:

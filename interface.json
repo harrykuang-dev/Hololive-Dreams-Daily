@@ -164,6 +164,17 @@
       ]
     },
     {
+      "name": "puka_puka",
+      "label": "$task_puka_puka",
+      "entry": "Daily_puka_puka",
+      "default_check": false,
+      "option": [
+        "puka_puka_rounds",
+        "puka_puka_entry_only"
+      ],
+      "description": "$raft_help"
+    },
+    {
       "name": "rewards",
       "label": "$task_rewards",
       "entry": "Daily_rewards",
@@ -872,6 +883,56 @@
           "label": "$yes",
           "pipeline_override": {
             "DailyConfig_fishing_entry_only": {
+              "custom_action_param": {
+                "entry_only": true
+              }
+            }
+          }
+        }
+      ]
+    },
+    "puka_puka_rounds": {
+      "type": "input",
+      "label": "$puka_puka_rounds",
+      "inputs": [
+        {
+          "name": "rounds",
+          "label": "$puka_puka_rounds",
+          "pipeline_type": "string",
+          "verify": "^[1-9][0-9]{0,2}$",
+          "pattern_msg": "$invalid_rounds",
+          "default": "1"
+        }
+      ],
+      "pipeline_override": {
+        "DailyConfig_puka_puka_rounds": {
+          "custom_action_param": {
+            "rounds": "{rounds}"
+          }
+        }
+      }
+    },
+    "puka_puka_entry_only": {
+      "type": "switch",
+      "label": "$entry_only",
+      "default_case": "No",
+      "cases": [
+        {
+          "name": "No",
+          "label": "$no",
+          "pipeline_override": {
+            "DailyConfig_puka_puka_entry_only": {
+              "custom_action_param": {
+                "entry_only": false
+              }
+            }
+          }
+        },
+        {
+          "name": "Yes",
+          "label": "$yes",
+          "pipeline_override": {
+            "DailyConfig_puka_puka_entry_only": {
               "custom_action_param": {
                 "entry_only": true
               }

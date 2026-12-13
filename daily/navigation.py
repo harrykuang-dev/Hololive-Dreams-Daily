@@ -75,6 +75,14 @@ class Navigator:
 
     def _screencap(self):
         self.inputs.check()
+        if getattr(self, 'frames', None) is not None:
+            try:
+                frame = self.frames.read(fresh=True, stopping=lambda: self.context.tasker.stopping)
+            except InterruptedError:
+                self.inputs.check()
+                raise
+            self.inputs.check()
+            return frame
         job = self.controller.post_screencap().wait()
         if not job.succeeded:
             raise NavigationError('無法擷取遊戲畫面')
@@ -813,6 +821,22 @@ class Navigator:
                 self.to_live_portal()
             self.click_text('live_portal', '^SOLO$', 'song_select', roi=(630, 140, 250, 340))
         return self.click_text('song_select', '^決定$', 'solo_setup', roi=(1060, 575, 185, 110))
+
+    def open_raft_portal(self):
+        frame = self.observe()
+        if frame.scene == 'home':
+            frame = self.to_minigame_portal()
+        if frame.scene != 'minigame_portal':
+            return  # The worker must independently recognize the active mode.
+        labels = self.text(frame, r'^(漂漂大亂鬥|Puka ?Puka ?Fight)$', roi=(20, 470, 1240, 100))
+        if len(labels) != 1:
+            raise EntryUnavailable('請在遊戲選單顯示漂漂大亂鬥，或先進入浮台棋')
+        x, _, width, _ = labels[0].box
+        buttons = self.vision.find_all(frame.image, 'portal_go', roi=(max(0, x+width//2-120), 570, 240, 85))
+        if len(buttons) != 1:
+            raise EntryUnavailable('未確認漂漂大亂鬥入口')
+        x, y, w, h = buttons[0].box
+        self.inputs.click(x+w//2, y+h//2)
 
     def to_minigame_setup(self, game):
         title, destination = {'cooking': ('^食材[妙炒]廚房$', 'cooking_setup'),

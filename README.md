@@ -1,5 +1,13 @@
 # hololive-Dreams Daily
 
+## Holodori-Auto v1.4.0 integration
+
+Earlier gameplay results below refer to the previous integration. Run `python tools/check_upstream.py --compare v1.1.3` to inspect the pinned tree. Initialize the submodule and run its `tools/fetch_models.py` with Python 3.13. Use separate agent and module environments pinned by `runtime-packages.lock.json`. Build fresh portable runtimes with `tools/prepare_portable_runtime.py`. Bundle checks cover all five components.
+
+Keep the 16:9 game client in the foreground on one display (primary for Jump Rope). Navigation, recording and minigames use DXGI. Start from MFAAvalonia. Workers read the Holodori stop shortcut (Insert by default). Jump Rope requires GPU inference. Cooking can fall back to CPU. Optional TensorRT files belong under `upstream/holodori/accelerators/tensorrt`.
+
+Raft Chess is a standalone task. Open its hub or board first if the portal card is missing. Entry verification on a board shows a suggested move without playing. Normal play uses the selected number of rounds and available energy, never refills, and has no separate energy budget. Daily navigation still targets Traditional Chinese.
+
 A Windows daily-routine program built with MaaFramework, MFAAvalonia and isolated Holodori-Auto modules. Live gameplay is restricted to the game's built-in Auto. Resource consumption is configurable; automatic replenishment is disabled.
 
 When a required control or resource value is temporarily unreadable, the program waits for a new frame and rechecks it before acting. Use Stop to cancel while it waits. Confirmed constraints, game countdowns and worker failures still apply.

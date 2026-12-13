@@ -11,7 +11,7 @@ from daily.module_assets import model_files, prepare_models
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('--module', type=Path, default=ROOT / 'upstream/holodori/upstream/cooking')
+    parser.add_argument('--module', type=Path, default=ROOT / 'upstream/holodori/components/cooking')
     parser.add_argument('--source', type=Path)
     args = parser.parse_args()
     files = prepare_models(args.module, args.source) if args.source else model_files(args.module)

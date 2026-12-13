@@ -28,12 +28,20 @@ def main():
     parser.add_argument('--module-root', type=Path, required=True)
     args = parser.parse_args()
     config = TaskConfig.parse(json.loads(args.config.read_text(encoding='utf-8')))
-    if config.task not in ('fishing', 'jump_rope', 'cooking', 'high_low'):
+    if config.task not in ('fishing', 'jump_rope', 'cooking', 'high_low', 'puka_puka'):
         raise ValueError('Unsupported module')
     source = args.module_root / config.task
     if not source.is_dir(): raise FileNotFoundError(source)
-    sys.path.insert(0, str(source))
+    sys.path[:0] = [str(source.resolve()), str(source.resolve().parents[1])]
     os.chdir(source)
+    stop_key = 'Insert'
+    pressed = lambda: False
+    if (source.resolve().parents[1] / 'holodori/physical_keys.py').is_file():
+        from holodori.settings import load_settings
+        from holodori.physical_keys import stop_hotkey_pressed
+        import win32api
+        stop_key = load_settings()['stop_key']
+        pressed = lambda: stop_hotkey_pressed(stop_key, win32api.GetAsyncKeyState)
     stopped = threading.Event()
     finished = threading.Event()
     stop_hooks = []
@@ -44,19 +52,50 @@ def main():
         publish_status(args.status, value)
     def monitor():
         while not finished.wait(.1):
-            if args.stop.exists() or not parent_alive(args.parent_pid):
+            if pressed() or args.stop.exists() or not parent_alive(args.parent_pid):
                 stopped.set()
                 for hook in tuple(stop_hooks): hook()
                 return
     threading.Thread(target=monitor, daemon=True).start()
     publish('loading')
     try:
-        if args.stop.exists() or not parent_alive(args.parent_pid):
+        if pressed() or args.stop.exists() or not parent_alive(args.parent_pid):
             stopped.set()
         if stopped.is_set():
             publish('cancelled')
             return 2
-        if config.task == 'fishing':
+        if config.task == 'puka_puka':
+            from contextlib import closing
+            from win_window import GameWindow
+            from pilot import wait_menu, run, CHALLENGE_ENTRIES
+            from board_model import warmup_board_model
+            from solver import warmup_native_search
+            from opening_book import get_book
+            if not warmup_board_model() or not warmup_native_search() or get_book() is None:
+                raise RuntimeError('Raft model, native search or opening book unavailable')
+            with closing(GameWindow(stopped.is_set)) as game:
+                scenes = {'hub', 'stage_start', 'board', 'team_auto', 'team_start', 'tutorial'} | CHALLENGE_ENTRIES
+                scene = wait_menu(game, scenes, seconds=10, stable_for=.3)
+                publish('ready', hwnd=game.hwnd, phase=scene)
+                token = wait_for_start(args.status.parent / 'start.json', args.job_id, stopped.is_set)
+                if token['metadata']['hwnd'] != game.hwnd:
+                    raise RuntimeError('Raft window changed')
+                if config.entry_only:
+                    summary = scene
+                    if scene == 'board':
+                        from diagnostics import capture_and_inspect_live
+                        move = capture_and_inspect_live(stopped.is_set)['recommendation']
+                        if not move:
+                            raise RuntimeError('No confirmed board recommendation')
+                        summary = str(move['move'])
+                    publish('complete', completed=1, summary=summary)
+                else:
+                    def notify(phase, *values):
+                        publish('running', phase=phase, details=list(map(str, values)))
+                    run(game, config.rounds, notify, auto_refill=False)
+                    game.check_stop()
+                    publish('complete', completed=config.rounds)
+        elif config.task == 'fishing':
             from auto_fishing import enable_dpi_awareness, run
             enable_dpi_awareness()
             count = {'catches': 0}
@@ -67,7 +106,7 @@ def main():
             if target is None: raise ValueError('Fishing requires a finite catch target')
             options = argparse.Namespace(window_title='hololive-Dreams', language='zh-TW',
                 fps=40., lead=.20, deadband=.018, pulse_hz=7., once=False,
-                target_streak=0, target_catches=target, stop_hotkey='INSERT',
+                target_streak=0, target_catches=target, stop_hotkey=stop_key,
                 max_seconds=600., debug_dir=str(args.status.parent / 'diagnostics'), record=False)
             def status(text):
                 print(json.dumps({'utc': datetime.now(timezone.utc).isoformat(),
@@ -88,7 +127,7 @@ def main():
             from focus_recovery import FocusRecovery
             def cancelled():
                 return stopped.is_set() or args.stop.exists() or not parent_alive(args.parent_pid)
-            detector = FullFrameDetector(backend='directml', stopped=cancelled)
+            detector = FullFrameDetector(backend='auto', stopped=cancelled)
             authorization = {'ready': False, 'error': None}
             def capture_event(event):
                 if event.get('event') != 'first_frame' or authorization['ready']:
@@ -110,7 +149,7 @@ def main():
                 return JumpRopeBot(replace(options, auto_start=False), detector=detector,
                     focus_recovery=focus, diagnostic_session=session.diagnostics,
                     diagnostic_round=1, stop_requested=lambda: cancelled() or upstream_stop(), **kwargs)
-            session = BatchSession(SessionConfig(rounds=config.rounds, stop_hotkey='INSERT',
+            session = BatchSession(SessionConfig(rounds=config.rounds, stop_hotkey=stop_key,
                 diagnostics=True, score_limit=config.score_limit),
                 bot_factory=make_bot, base=args.status.parent / 'diagnostics',
                 notify=lambda kind, value: print(json.dumps({'event': kind, 'value': value}, default=str), flush=True))
@@ -132,7 +171,7 @@ def main():
             if config.rounds != 1:
                 raise ValueError('Cooking worker requires one separately authorized round')
             os.environ['COOKING_STOP_FILE'] = str(args.stop)
-            os.environ['COOKING_STOP_KEY'] = 'INSERT'
+            os.environ['COOKING_STOP_KEY'] = stop_key
             os.environ['COOKING_TOGGLE_FILE'] = str(args.status.parent / 'toggle')
             stop_hooks.append(lambda: args.stop.touch(exist_ok=True))
             from daily.cooking_runtime import load_cooking
@@ -145,7 +184,7 @@ def main():
             try:
                 desktop = Desktop('hololive-Dreams')
                 try:
-                    if desktop.capture() is None:
+                    if desktop.capture_packet(timeout=2) is None:
                         raise RuntimeError('Cooking capture is not ready in the foreground')
                     publish('ready', phase='capture_ready', backend=model.runtime.backend)
                     wait_for_start(args.status.parent / 'start.json', args.job_id,
@@ -155,7 +194,8 @@ def main():
                     while True:
                         if stopped.is_set() or args.stop.exists() or not parent_alive(args.parent_pid):
                             raise InterruptedError('Cooking start cancelled')
-                        frame = desktop.capture()
+                        packet = desktop.capture_packet(timeout=2, stop_requested=stopped.is_set)
+                        frame = None if packet is None else packet.image
                         if frame is None:
                             raise RuntimeError('Cooking lost foreground before the order screen')
                         canonical, _, _ = model.normalize(frame)
@@ -170,7 +210,7 @@ def main():
                 if stopped.is_set() or args.stop.exists():
                     raise InterruptedError('Cooking start cancelled')
                 options = argparse.Namespace(title='hololive-Dreams', output=directory,
-                    fps=20, seconds=420, diagnostic_lossless_interval=2.)
+                    fps=20, burst_after_dish=False, seconds=420, diagnostic_lossless_interval=2.)
                 result = play(options, model, autostart=True,
                               status_callback=lambda phase: publish('running', phase=phase))
                 if stopped.is_set() or args.stop.exists():
@@ -194,9 +234,9 @@ def main():
                 return stopped.is_set() or args.stop.exists() or not parent_alive(args.parent_pid)
 
             window = bot.find_game_window()
-            if window is None or window.isMinimized:
+            if not window or ctypes.windll.user32.IsIconic(window):
                 raise RuntimeError('High & Low game window is unavailable')
-            hwnd = window._hWnd
+            hwnd = window
             game = GameProcess(hwnd)
             try:
                 foreground = ctypes.windll.user32.GetForegroundWindow
@@ -214,7 +254,7 @@ def main():
                         raise InterruptedError('High & Low cancelled')
                     verify_window()
                     current = find_window()
-                    if current is None or current.isMinimized or current._hWnd != hwnd:
+                    if current != hwnd or ctypes.windll.user32.IsIconic(hwnd):
                         raise RuntimeError('High & Low capture window changed')
                     return current
 
@@ -224,12 +264,15 @@ def main():
                 if decision.get('metadata', {}).get('hwnd') != hwnd:
                     raise RuntimeError('High & Low recording window does not match worker window')
                 publish('running', phase='authorized')
+                bot.bot_running = True
                 wait_for_table(bot, cancelled)
                 bot.DATA_FILE.parent.mkdir(parents=True, exist_ok=True)
                 result = play(bot, config.strategy, cancelled=cancelled, publish=publish,
                               verify_window=verify_window)
                 publish('complete', completed=1, result=result)
             finally:
+                bot.bot_running = False
+                bot.close_game_capture()
                 game.close()
         return 0
     except Exception as error:

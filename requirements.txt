@@ -3,3 +3,6 @@ numpy==2.5.4
 opencv-python==4.14.0.94
 Pillow==11.3.0
 
+dxcam==0.3.0
+comtypes==1.4.17
+pywin32==312; sys_platform == "win32"

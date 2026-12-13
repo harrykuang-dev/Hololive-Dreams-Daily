@@ -101,7 +101,7 @@ def prepare(archive, environment, group, output):
         'python313.zip\n.\nLib/site-packages\nLib/site-packages/win32\n'
         'Lib/site-packages/win32/lib\nLib/site-packages/pythonwin\n'
         'Lib/site-packages/pywin32_system32\n', encoding='utf-8')
-    if group == 'modules':
+    if 'pywin32' in lock[group]:
         # Python's application directory participates in native DLL loading.
         # Keep pywin32 usable without executing site or user .pth files.
         for name in ('pywintypes313.dll', 'pythoncom313.dll'):
@@ -129,8 +129,8 @@ def verify(output, group=None):
         path = (output/relative).resolve()
         if not path.is_relative_to(output.resolve()) or digest(path) != sha:
             raise ValueError(f'Runtime file verification failed: {relative}')
-    imports = ('import maa,cv2,numpy,PIL' if group == 'agent' else
-               'import cv2,numpy,PIL,win32gui,win32process,dxcam,onnxruntime,scipy,moderngl,ddddocr,numba,mss,pygetwindow,pydirectinput')
+    imports = ('import maa,cv2,numpy,PIL,dxcam,win32job,win32gui' if group == 'agent' else
+               'import cv2,numpy,PIL,win32gui,win32process,dxcam,onnxruntime,scipy,moderngl,ddddocr,numba')
     code = ("import sys,json,pathlib,site,importlib.util;"+imports+";"
             "root=pathlib.Path(sys.executable).resolve().parent;"
             "assert sys.flags.isolated and not site.ENABLE_USER_SITE;"

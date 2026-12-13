@@ -23,7 +23,7 @@ class TaskStatus(StrEnum):
 
 
 TASKS = ('connect', 'daily_routine', 'holowork', 'park_gifts', 'lottery', 'cooking',
-         'solo_live', 'high_low', 'jump_rope', 'multi_live', 'fishing', 'rewards')
+         'solo_live', 'high_low', 'jump_rope', 'multi_live', 'fishing', 'puka_puka', 'rewards')
 USER_ENTERED_ROUNDS = frozenset(('cooking', 'solo_live', 'multi_live'))
 
 

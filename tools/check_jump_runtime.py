@@ -9,7 +9,7 @@ import sys
 
 def check(source: Path, samples=()):
     source = source.resolve()
-    sys.path.insert(0, str(source))
+    sys.path[:0] = [str(source), str(source.parents[1])]
     # Importing the batch module validates its dependencies; never instantiate
     # BatchSession, GameCapture or any input/controller object here.
     import batch_session  # noqa: F401
@@ -43,7 +43,7 @@ def check(source: Path, samples=()):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--module', type=Path, default=Path(__file__).resolve().parents[1] /
-                        'upstream/holodori/upstream/jump_rope')
+                        'upstream/holodori/components/jump_rope')
     parser.add_argument('--sample', type=Path, action='append', default=[])
     args = parser.parse_args()
     print(json.dumps(check(args.module, args.sample), ensure_ascii=False, indent=2))

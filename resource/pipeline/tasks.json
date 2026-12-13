@@ -426,6 +426,39 @@
       "target": "3"
     }
   },
+  "Daily_puka_puka": {
+    "recognition": "DirectHit",
+    "action": "Custom",
+    "custom_action": "RunDailyTask",
+    "custom_action_param": {
+      "task": "puka_puka",
+      "rounds": "1",
+      "entry_only": false,
+      "multiplier": "1",
+      "resource_budget": ""
+    },
+    "focus": {
+      "Node.Action.Starting": "$starting",
+      "Node.Action.Succeeded": "$finished",
+      "Node.Action.Failed": "$failed"
+    }
+  },
+  "DailyConfig_puka_puka_entry_only": {
+    "recognition": "DirectHit",
+    "action": "Custom",
+    "custom_action": "RunDailyTask",
+    "custom_action_param": {
+      "entry_only": false
+    }
+  },
+  "DailyConfig_puka_puka_rounds": {
+    "recognition": "DirectHit",
+    "action": "Custom",
+    "custom_action": "RunDailyTask",
+    "custom_action_param": {
+      "rounds": "1"
+    }
+  },
   "Daily_rewards": {
     "recognition": "DirectHit",
     "action": "Custom",

@@ -1,5 +1,13 @@
 # hololive-Dreams 日常
 
+## Holodori-Auto v1.4.0 整合
+
+下方舊實測紀錄屬於先前版本。執行 `python tools/check_upstream.py --compare v1.1.3` 可檢查鎖定版本及差異。初始化子模組後，用 Python 3.13 執行其 `tools/fetch_models.py`。依 `runtime-packages.lock.json` 分開建立代理及模組環境，再用 `tools/prepare_portable_runtime.py` 建立全新可攜環境。打包檢查包含五個模組。
+
+遊戲視窗須為 16:9 且完整位於同一螢幕前景，跳繩須使用主螢幕。導航、錄影及小遊戲採用 DXGI。請從 MFAAvalonia 啟動，模組會讀取 Holodori 停止快捷鍵，預設為 Insert。跳繩須使用 GPU，料理可回退至 CPU。選用 TensorRT 套件請放入 `upstream/holodori/accelerators/tensorrt`。
+
+浮台棋為獨立任務。若選單沒有顯示漂漂大亂鬥，請先進入該模式或棋盤。在棋盤勾選僅驗證入口可試算建議走法，不落子。正常遊玩使用指定局數與現有能量，不補充，尚無獨立能量上限。日常導航仍以繁體中文為主。
+
 以 MaaFramework、MFAAvalonia 與獨立執行的 Holodori-Auto 模組建立的 Windows 日常程式。Live 僅使用遊戲內建 Auto；資源消耗可設定，不自動補充資源。
 
 必要的按鈕或資源數值暫時無法辨識時，程式會等待新畫面，再確認後繼續。等待時可按「停止」取消。已確認的限制、遊戲倒數和子程序故障仍會依各流程處理。

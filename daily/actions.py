@@ -140,6 +140,8 @@ class RunDailyTask(CustomAction):
                 recording.mark('game_window_verified', **vars(placement), resized=resized)
             navigator = Navigator(context, ROOT / 'resource', data / 'evidence' / self.session,
                                   recording=recording)
+            from .capture import GameFrames
+            navigator.frames = GameFrames(recording.hwnd)
             navigator.daily_attempts = ledger
             report(TaskResult(TaskStatus.RUNNING, '執行中'))
             params = getattr(argv, 'custom_action_param', None)
@@ -162,7 +164,11 @@ class RunDailyTask(CustomAction):
             try:
                 try:
                     if navigator is not None:
-                        navigator.inputs.release_all()
+                        try:
+                            navigator.inputs.release_all()
+                        finally:
+                            if getattr(navigator, 'frames', None) is not None:
+                                navigator.frames.close()
                 except Exception as error:
                     result = stopped(TaskStatus.FAILED, f'釋放輸入失敗：{error}')
                 try:
@@ -209,6 +215,10 @@ class RunDailyTask(CustomAction):
             observation, _ = wait_for_frame(navigator, lambda frame: frame.scene)
             evidence = navigator.save(observation, 'connected')
             return TaskResult(TaskStatus.COMPLETE, f'已確認畫面：{observation.scene}', evidence=evidence)
+        if config.task == 'puka_puka':
+            from .raft import run_raft
+            data = Path(os.environ.get('PI_USER_DATA_DIR', ROOT / 'userdata')) / 'daily'
+            return run_raft(navigator, ROOT, data, config, progress)
         routes = {'fishing': navigator.to_fishing_second,
                   'high_low': navigator.to_high_low_entry,
                   'holowork': navigator.to_holowork,

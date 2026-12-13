@@ -33,6 +33,10 @@ def stage(gui: Path, python: Path, output: Path, module_python: Path | None = No
     interface = json.loads((ROOT / 'interface.json').read_text(encoding='utf-8'))
     interface['agent']['child_exec'] = str(python.resolve())
     (output / 'interface.json').write_text(json.dumps(interface, ensure_ascii=False, indent=2), encoding='utf-8')
+    shared = ROOT / 'upstream/holodori/holodori'
+    if shared.is_dir():
+        shutil.copytree(shared, output / 'upstream/holodori/holodori', dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns('__pycache__'))
     config = output / 'config'
     config.mkdir(exist_ok=True)
     shutil.copy2(ROOT / 'config.template.json', config / 'config.template.json')
@@ -46,7 +50,7 @@ def stage(gui: Path, python: Path, output: Path, module_python: Path | None = No
             raise FileNotFoundError('Module interpreter is missing')
         (config / 'modules.json').write_text(json.dumps({
             'python': str(module_python.resolve()),
-            'module_root': str((ROOT / 'upstream/holodori/upstream').resolve())}, indent=2), encoding='utf-8')
+            'module_root': str((ROOT / 'upstream/holodori/components').resolve())}, indent=2), encoding='utf-8')
     print(output / 'MFAAvalonia.exe')
 
 

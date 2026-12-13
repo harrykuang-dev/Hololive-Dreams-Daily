@@ -36,7 +36,7 @@ class WorkerSupervisor:
         self.emergency_release = emergency_release
         self.command_factory = command_factory
         self.guard, self.progress = guard, progress
-        self.module_root = module_root or root / 'upstream/holodori/upstream'
+        self.module_root = module_root or root / 'upstream/holodori/components'
         self.process = None
 
     @staticmethod
@@ -51,7 +51,7 @@ class WorkerSupervisor:
             stop_grace: float = 10, on_ready=None) -> WorkerOutcome:
         if self.process is not None:
             raise WorkerError('Another module still owns the game')
-        if config.task not in ('fishing', 'jump_rope', 'cooking', 'high_low'):
+        if config.task not in ('fishing', 'jump_rope', 'cooking', 'high_low', 'puka_puka'):
             raise WorkerError('Live cannot be delegated to a minigame worker')
         if self.stopping(): raise Cancelled('已停止')
         self.guard()
@@ -72,11 +72,20 @@ class WorkerSupervisor:
         guard_error = last_status = None
         authorized = waiting_for_frame = False
         started = time.monotonic()
+        job = None
         try:
             with (directory / 'worker.log').open('w', encoding='utf-8') as log:
                 self.process = subprocess.Popen(command, cwd=self.root, stdout=log, stderr=log,
                     creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
                     env={**os.environ, 'PYTHONUTF8': '1'})
+                if os.name == 'nt' and self.command_factory is None and (self.module_root.parent / 'holodori').is_dir():
+                    import win32job
+                    job = win32job.CreateJobObject(None, '')
+                    kind = win32job.JobObjectExtendedLimitInformation
+                    info = win32job.QueryInformationJobObject(job, kind)
+                    info['BasicLimitInformation']['LimitFlags'] |= win32job.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+                    win32job.SetInformationJobObject(job, kind, info)
+                    win32job.AssignProcessToJobObject(job, int(self.process._handle))
                 stopping_at = None
                 while self.process.poll() is None:
                     if guard_error is None:
@@ -151,3 +160,5 @@ class WorkerSupervisor:
                     self.emergency_release()
             finally:
                 self.process = None
+                if job is not None:
+                    job.Close()

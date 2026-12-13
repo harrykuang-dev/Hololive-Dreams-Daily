@@ -5,36 +5,29 @@
   "mfa_archive_sha256": "e44c4e95d41d6566a38020550128726bfc91b96056602f8e320239671fab40fa",
   "holodori": {
     "repository": "https://github.com/harrykuang-dev/Holodori-Auto",
-    "commit": "5ce8bef52a9383d005abca17deac5f61b72e0c6c",
+    "commit": "070490327d5f895a97bca0d848dcb29313108f1f",
     "modules": {
       "high_low": {
-        "path": "upstream/high_low",
-        "repository": "https://github.com/harrykuang-dev/Hololive-Dreams-High-low-Auto-Personal.git",
-        "branch": "main",
-        "commit": "b404cb8fb52207799917f11dcabdfe51aa0645a5",
-        "version": "1.1.2"
+        "path": "components/high_low",
+        "commit": "070490327d5f895a97bca0d848dcb29313108f1f"
       },
       "fishing": {
-        "path": "upstream/fishing",
-        "repository": "https://github.com/harrykuang-dev/Hololive-Dreams-Fishing-Auto.git",
-        "branch": "main",
-        "commit": "dbc1aee9227d5d7bfecfa542cf424ffaa4a0a2ab",
-        "version": "1.1.2"
+        "path": "components/fishing",
+        "commit": "070490327d5f895a97bca0d848dcb29313108f1f"
       },
       "jump_rope": {
-        "path": "upstream/jump_rope",
-        "repository": "https://github.com/harrykuang-dev/Hololive-Dreams-Jump-Rope-Auto.git",
-        "branch": "main",
-        "commit": "5af7b2ffea905776902b295642dd3a7cc020d147",
-        "version": "1.3.3"
+        "path": "components/jump_rope",
+        "commit": "070490327d5f895a97bca0d848dcb29313108f1f"
       },
       "cooking": {
-        "path": "upstream/cooking",
-        "repository": "https://github.com/harrykuang-dev/Hololive-Dreams-Collect-Cooking-Auto.git",
-        "branch": "main",
-        "commit": "4dd76135b7f3447c205779a318428be3911df565",
-        "version": "1.1.1"
+        "path": "components/cooking",
+        "commit": "070490327d5f895a97bca0d848dcb29313108f1f"
+      },
+      "puka_puka": {
+        "path": "components/puka_puka",
+        "commit": "070490327d5f895a97bca0d848dcb29313108f1f"
       }
-    }
+    },
+    "version": "1.4.0"
   }
 }

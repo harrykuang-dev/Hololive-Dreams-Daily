@@ -42,9 +42,9 @@ def module_files(source):
         if path.suffix.lower() in {'.avi', '.mp4', '.log', '.pyc'}:
             continue
         if len(path.parts) == 1:
-            if not (path.suffix == '.py' or path.name.startswith(('LICENSE','NOTICE','README','THIRD_PARTY','requirements','models-manifest'))):
+            if not (path.name in {'raft-board.onnx','raft-book.bin','tiles.png'} or path.suffix == '.py' or path.name.startswith(('LICENSE','NOTICE','README','THIRD_PARTY','requirements','models-manifest'))):
                 continue
-        elif path.parts[0] not in {'assets','templates','models','outputs','controller'}:
+        elif path.parts[0] not in {'assets','templates','models','outputs','controller','licenses','third_party','third-party'}:
             continue
         if path.parts[0] == 'outputs' and path.parts[1] not in {'kitchen-bot','kitchen-assets'}:
             continue
@@ -86,6 +86,11 @@ def build(gui_archive, agent_runtime, module_runtime, output):
         for item in source.rglob('*'):
             if item.is_file():
                 copy_file(item, output/'runtime'/name/item.relative_to(source), source)
+    for path in (upstream/'holodori').glob('*.py'):
+        if git(upstream, 'ls-files', '--', 'holodori/'+path.name):
+            copy_file(path, output/'upstream/holodori/holodori'/path.name, upstream)
+    if (upstream/'LICENSE').exists():
+        copy_file(upstream/'LICENSE', output/'upstream/holodori/LICENSE', upstream)
     for name in ('LICENSES.md','THIRD_PARTY_NOTICES.md'):
         copy_file(upstream/name, output/'upstream/holodori'/name, upstream)
     for name, record in lock['holodori']['modules'].items():
@@ -95,7 +100,7 @@ def build(gui_archive, agent_runtime, module_runtime, output):
             file = source/str(path)
             # Git LFS tracks a pointer; the working model must match its oid.
             if file.suffix.lower() in {'.onnx','.pt'}:
-                blob = subprocess.check_output(['git','-C',str(source),'show',f'HEAD:{path.as_posix()}'])
+                blob = subprocess.check_output(['git','-C',str(source),'show',f'HEAD:{record["path"]}/{path.as_posix()}'])
                 if blob.startswith(b'version https://git-lfs.github.com/spec/v1'):
                     fields = dict(line.split(' ',1) for line in blob.decode().splitlines()[1:])
                     if fields['oid'] != 'sha256:'+digest(file) or int(fields['size']) != file.stat().st_size:
@@ -103,10 +108,10 @@ def build(gui_archive, agent_runtime, module_runtime, output):
             copy_file(file, destination/str(path), source)
     # Cooking's ignored model assets are independently pinned by its manifest.
     from daily.module_assets import model_files
-    cooking = upstream/'upstream/cooking'
+    cooking = upstream/'components/cooking'
     for entry in model_files(cooking):
         path = Path(entry['path'])
-        copy_file(cooking/path, output/'upstream/holodori/upstream/cooking'/path, cooking)
+        copy_file(cooking/path, output/'upstream/holodori/components/cooking'/path, cooking)
     (output/'BUNDLE.md').write_text(
         '# Development bundle / 開發測試包\n\n'
         'Daily execution remains incomplete. This is a local development build, not a binary release.\n'
@@ -143,10 +148,15 @@ def verify(output):
 def check_modules(output):
     """Exercise the copied module dependencies and models without game input."""
     reports = {}
-    for module, tool in (('cooking','check_cooking_runtime.py'),('jump_rope','check_jump_runtime.py')):
+    for module in ('cooking', 'jump_rope', 'high_low', 'fishing', 'puka_puka'):
+        tool = {'cooking': 'check_cooking_runtime.py', 'jump_rope': 'check_jump_runtime.py'}.get(
+            module, 'check_components.py')
+        flag = [] if tool == 'check_components.py' else ['--module']
         result = subprocess.run([str(output/'runtime/modules/python.exe'), '-I', '-B', '-X', 'utf8',
-            str(ROOT/'tools'/tool), '--module', str(output/'upstream/holodori/upstream'/module)],
-            capture_output=True, text=True, encoding='utf-8', timeout=120, check=True)
+            str(ROOT/'tools'/tool), *flag, str(output/'upstream/holodori/components'/module)],
+            capture_output=True, text=True, encoding='utf-8', timeout=180, check=False)
+        if result.returncode:
+            raise RuntimeError(module + result.stderr)
         report = json.loads(result.stdout)
         if report.get('game_inputs') != 0 or report.get('maa_loaded') is not False:
             raise ValueError(f'Bundled module preflight did not remain input-free and isolated: {module}')

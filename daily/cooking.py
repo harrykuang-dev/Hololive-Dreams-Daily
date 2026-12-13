@@ -30,7 +30,7 @@ class CookingRunner(MinigameResults):
         path = self.root/'config/modules.json'
         settings = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
         python = Path(settings.get('python', self.root/'runtime/modules/python.exe'))
-        modules = Path(settings.get('module_root', self.root/'upstream/holodori/upstream'))
+        modules = Path(settings.get('module_root', self.root/'upstream/holodori/components'))
         if not python.is_file() or not (modules/'cooking/outputs/kitchen-bot/standalone.py').is_file():
             raise ConfigurationError('獨立料理執行環境尚未準備')
         completed = spent = 0

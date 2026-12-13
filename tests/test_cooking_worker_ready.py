@@ -42,7 +42,9 @@ def configure(*args,**kwargs):return SimpleNamespace(finish=lambda:None)
 from pathlib import Path
 class Desktop:
  def __init__(self,title):pass
- def capture(self):return object()
+ def capture_packet(self,**kwargs):
+  from types import SimpleNamespace
+  return SimpleNamespace(image=object(),timestamp=1)
  def close(self):pass
 def play(args,model,autostart,status_callback):
  assert autostart is True
