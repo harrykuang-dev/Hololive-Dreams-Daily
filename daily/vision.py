@@ -20,7 +20,7 @@ class Match:
     box: tuple[int, int, int, int]
 
 
-THEMED = {'home_games_button', 'home_games_dxgi', 'portal_en', 'portal_go', 'portal_go_en',
+THEMED = {'solo_setup', 'solo_auto_on', 'multi_auto_on', 'home_games_button', 'home_games_dxgi', 'portal_en', 'portal_go', 'portal_go_en',
           'minigame_portal', 'notifications', 'park_interact_key', 'park_dialogue_next',
           'notification_header_en', 'daily_missions', 'gifts', 'achievements', 'holowork', 'map_card_close'}
 
@@ -68,6 +68,14 @@ class Vision:
             return self.match(frame, 'home_games_dxgi')
         if not np.isfinite(score) or score < entry['threshold']:
             return None
+        if name in {'solo_auto_on', 'multi_auto_on'}:
+            left, top = location
+            switch = search[top:top+h, left:left+w]
+            knob = switch[12:29, 48:65]
+            track = switch[9:32, 10:32]
+            if (np.mean(knob.min(2) > 218) < .90 or
+                    np.mean((track.max(2) - track.min(2)) > 55) < .55):
+                return None
         return Match(name, score, (x0+location[0], y0+location[1], w, h))
 
     def scene(self, frame) -> str | None:

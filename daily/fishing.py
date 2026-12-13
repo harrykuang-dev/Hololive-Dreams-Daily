@@ -6,6 +6,7 @@ from pathlib import Path
 from .contracts import ConfigurationError, TaskResult, TaskStatus
 from .navigation import NavigationError
 from .resources import ResourceUnavailable
+from .capture import worker_capture
 from .workers import WorkerSupervisor
 
 
@@ -57,7 +58,8 @@ class FishingRunner:
             module_root=modules, emergency_release=self.release_mouse)
         self.progress(TaskResult(TaskStatus.RUNNING, '即將以無限練餌釣魚', pending_round=True))
         try:
-            outcome = worker.run(replace(config, rounds=1), timeout=630, stop_grace=1.5)
+            with worker_capture(self.nav):
+                outcome = worker.run(replace(config, rounds=1), timeout=630, stop_grace=1.5)
         finally:
             self.release_mouse()
         if outcome.completed != config.target:

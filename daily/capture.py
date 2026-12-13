@@ -1,4 +1,5 @@
 """A separate client capture for each process, with monotonic freshness checks."""
+from contextlib import contextmanager
 from pathlib import Path
 import sys
 import time
@@ -40,6 +41,20 @@ def _serve(connection, hwnd):
             connection.send(str(error))
         finally:
             source.close()
+
+
+@contextmanager
+def worker_capture(nav):
+    frames = getattr(nav, 'frames', None)
+    if frames is None:
+        yield
+        return
+    frames.close()
+    nav.frames = None
+    try:
+        yield
+    finally:
+        nav.frames = frames
 
 
 class NavigationFrames:

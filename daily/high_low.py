@@ -62,6 +62,14 @@ class HighLowRunner:
         ends = self.nav.text(observation, '^結束$', (930, 610, 300, 75))
         return ends[0].box if len(ends) == 1 else None
 
+    def exit_dialogue(self, observation):
+        if getattr(observation, 'scene', None) != 'park_dialogue':
+            return None
+        button = self.dialogue_button(observation)
+        if button and len(self.nav.text(observation, r'^今天已經結束了[～~ ]*下次再來玩吧[～~ ]*$', (300, 606, 680, 68))) == 1:
+            return button
+        return None
+
     def leave_table(self):
         deadline = time.monotonic()+15
         finished_closed = False
@@ -69,6 +77,9 @@ class HighLowRunner:
             observation = self.nav.observe()
             if observation.scene == 'home':
                 return self.nav.wait_for({'home'}, timeout=5)
+            if button := self.exit_dialogue(observation):
+                self.nav.inputs.click(*button)
+                return self.nav.wait_for({'home'}, timeout=15)
             close = self.nav.vision.match(observation.image, 'high_low_close')
             if close is not None and self.table(observation):
                 x, y, w, h = close.box
@@ -85,7 +96,8 @@ class HighLowRunner:
 
     def run(self, config):
         if 'high_low' in self.nav.daily_attempts.attempted_tasks():
-            if self.finished_button(self.nav.observe()):
+            current = self.nav.observe()
+            if self.finished_button(current) or self.exit_dialogue(current):
                 returned = self.leave_table()
                 evidence = self.nav.save(returned, 'high-low-returned-home')
                 return TaskResult(TaskStatus.COMPLETE, '已關閉原有比大小結算並返回樂園', evidence=evidence)

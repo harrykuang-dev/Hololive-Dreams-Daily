@@ -77,3 +77,16 @@ def test_daily_cooking_resumes_only_the_missing_rounds(tmp_path, monkeypatch):
     assert result.completed_rounds == 3
     assert budgets == [60, 30] and rounds == [1, 1] and len(clicks) == 2
     assert set(ledger.completed_tasks()) == {f'routine_cooking_{i}' for i in (1, 2, 3)}
+
+
+@pytest.mark.parametrize('heading', [True, False])
+def test_event_result_without_bonus_members_requires_heading(heading):
+    def text(frame, pattern, roi):
+        if roi == (650, 220, 550, 400):
+            return [SimpleNamespace(text='未持有活動加成指定成員')]
+        if pattern == '^活動加成$':
+            return [SimpleNamespace(text='活動加成')] if heading else []
+        return [SimpleNamespace(box=(1062, 640, 64, 24))]
+    nav = SimpleNamespace(text=text)
+    button = CookingRunner(nav, None, None).event_button(SimpleNamespace(scene='cooking_result'))
+    assert button == ((1062, 640, 64, 24) if heading else None)

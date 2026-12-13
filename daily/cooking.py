@@ -7,6 +7,7 @@ from .contracts import ConfigurationError, TaskResult, TaskStatus
 from .minigames import MinigameResults, start_minigame
 from .navigation import NavigationError
 from .resources import EnergySettings, ResourceUnavailable, record_post_round_energy
+from .capture import worker_capture
 from .workers import WorkerSupervisor
 
 
@@ -70,7 +71,8 @@ class CookingRunner(MinigameResults):
                 return metadata
             try:
                 try:
-                    outcome = worker.run(replace(config, rounds=1), on_ready=ready, timeout=510, stop_grace=2)
+                    with worker_capture(self.nav):
+                        outcome = worker.run(replace(config, rounds=1), on_ready=ready, timeout=510, stop_grace=2)
                 finally:
                     self.release_mouse()
                 reading = outcome.evidence.get('result', {})

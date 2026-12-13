@@ -34,6 +34,11 @@ from .rewards import RewardsRunner
 from .window_capture import game_in_foreground, request_game_foreground
 from .window_placement import WindowPlacement, restore_game_window
 
+def refresh_input_scale(controller):
+    if not controller.post_screencap().wait().succeeded:
+        raise NavigationError('遊戲視窗調整後未能更新操作座標')
+
+
 ROOT = Path(__file__).resolve().parents[1]
 DAILY_STEPS = (
     ('holowork', 'holoWork', ('holowork',)),
@@ -138,6 +143,8 @@ class RunDailyTask(CustomAction):
             recording.start()
             if placement is not None:
                 recording.mark('game_window_verified', **vars(placement), resized=resized)
+                if resized:
+                    refresh_input_scale(context.tasker.controller)
             navigator = Navigator(context, ROOT / 'resource', data / 'evidence' / self.session,
                                   recording=recording)
             from .capture import NavigationFrames
@@ -316,6 +323,8 @@ class RunDailyTask(CustomAction):
                 recording = navigator.recording
                 resized = restore_game_window(recording.hwnd, placement, navigator.inputs.stopping)
                 recording.mark('game_window_verified', step=task, **vars(placement), resized=resized)
+                if resized:
+                    refresh_input_scale(navigator.controller)
             options = TaskConfig(task, strategy=config.strategy)
 
             def update(value):

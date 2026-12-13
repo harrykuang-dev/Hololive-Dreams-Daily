@@ -7,6 +7,7 @@ from .contracts import ConfigurationError, TaskResult, TaskStatus
 from .navigation import NavigationError
 from .resources import EnergySettings
 from .minigames import MinigameResults, start_minigame
+from .capture import worker_capture
 from .workers import WorkerSupervisor
 
 
@@ -58,7 +59,8 @@ class JumpRunner(MinigameResults):
                 spent += metadata['cost']
                 return metadata
             try:
-                outcome = worker.run(replace(config, rounds=1), on_ready=ready, timeout=960, stop_grace=2)
+                with worker_capture(self.nav):
+                    outcome = worker.run(replace(config, rounds=1), on_ready=ready, timeout=960, stop_grace=2)
             finally:
                 self.release_space()
             if outcome.completed != 1:

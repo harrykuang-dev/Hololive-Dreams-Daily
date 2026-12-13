@@ -245,12 +245,17 @@ def test_saved_window_is_required_before_recording_or_navigation(recorded_action
             raise WindowPlacementError('unreachable placement')
         return True
 
+    def refresh():
+        test.events.append('refresh')
+        return SimpleNamespace(wait=lambda: SimpleNamespace(succeeded=True))
+
+    test.context.tasker.controller = SimpleNamespace(post_screencap=refresh)
     monkeypatch.setattr(actions, 'restore_game_window', restore)
     monkeypatch.setattr(test.action, 'execute', lambda *args, **kwargs:
                         TaskResult(TaskStatus.COMPLETE, 'done'))
     assert test.action.run(test.context, test.args) is restores
     if restores:
-        assert test.events[:4] == ['restore', 'start', 'game_window_verified', 'navigator']
+        assert test.events[:5] == ['restore', 'start', 'game_window_verified', 'refresh', 'navigator']
     else:
         assert test.events == ['restore']
         assert test.result()['result']['reason'] == 'unreachable placement'

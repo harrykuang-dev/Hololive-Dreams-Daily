@@ -129,13 +129,15 @@ class EnergySettings:
     def read(self, observation):
         if observation.scene != 'energy_settings':
             raise NavigationError('目前不是能量設定畫面')
-        # The cyan counter has little luminance contrast. Its red channel gives
-        # dark digits on a light field; recognition-only uses this fixed widget
-        # ROI so the text detector cannot silently omit the large styled digit.
-        enhanced = replace(observation, image=cv2.cvtColor(observation.image[:, :, 2], cv2.COLOR_GRAY2BGR))
+        low = cv2.min(cv2.min(observation.image[:, :, 0], observation.image[:, :, 1]), observation.image[:, :, 2])
+        enhanced = replace(observation, image=cv2.cvtColor(low, cv2.COLOR_GRAY2BGR))
         # Two-digit values expand leftwards. The former single-digit crop
         # could turn an actual 10 into 0 and select the wrong adjustment.
         numbers = self.nav.text(enhanced, r'^[×xX]?\s*[0-9]{1,2}$', (1115, 339, 92, 65), only_rec=True)
+        if not numbers:
+            detected = self.nav.text(observation, r'^[×xX]?\s*[0-9]{1,2}$', (1115, 339, 92, 65))
+            if len(detected) == 1 and detected[0].text.strip() == '0':
+                numbers = detected
         value = (re.fullmatch(r'[×xX]?\s*([0-9]{1,2})', numbers[0].text.strip())
                  if len(numbers) == 1 else None)
         multiplier = int(value[1]) if value else None
@@ -231,4 +233,9 @@ class EnergySettings:
                 return selection
             previous = selection
 
-        return wait_for_frame(self.nav, stable, observation=observation)
+        for _ in range(30):
+            if selection := stable(observation):
+                return observation, selection
+            self.nav.inputs.pause(.2)
+            observation = self.nav.observe()
+        raise NavigationError('無法穩定確認倍率、消耗與體力，未開始遊玩')

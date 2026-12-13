@@ -129,3 +129,12 @@ def test_already_attempted_high_low_can_only_close_verified_result(final_screen)
         with pytest.raises(DailyUnavailable):
             runner.run(TaskConfig('high_low'))
         assert not events
+
+
+@pytest.mark.parametrize('host, line, expected', [(True, True, (1038, 689)), (False, True, None), (True, False, None)])
+def test_exit_dialogue_only_continues_after_daily_limit(host, line, expected):
+    nav = SimpleNamespace(text=lambda *args: [object()] if line else [])
+    runner = HighLowRunner(nav, None, None)
+    runner.dialogue_button = lambda _: (1038, 689) if host else None
+    assert runner.exit_dialogue(SimpleNamespace(scene='park_dialogue')) == expected
+    assert runner.exit_dialogue(SimpleNamespace(scene='home')) is None

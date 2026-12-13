@@ -2,7 +2,7 @@
 
 ## Holodori-Auto v1.4.0 integration
 
-Navigation also checks glyph shapes across character themes. Reward buttons use their label, position and brightness. Live Auto and warning indicators retain their dedicated checks.
+Navigation also checks glyph shapes across character themes. Reward buttons use their label, position and brightness. Live Auto requires a white knob on the right of a colored track and a valid remaining count. The minigame menu checks the current page and advances through the carousel to find Cooking or Jump Rope.
 
 On Dec 13, 2026 a recorded English-client test verified the park, portal and Raft Chess hub, then one challenge victory (46 to 47 wins, 100 to 80 energy). A separate zero-budget check rejected continuation at a cost of 20. Other game modes have not been revalidated end to end on v1.4.0.
 

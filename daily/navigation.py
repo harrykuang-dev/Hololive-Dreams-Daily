@@ -840,6 +840,22 @@ class Navigator:
         x, y, w, h = buttons[0].box
         self.inputs.click(x+w//2, y+h//2)
 
+    def portal_page(self, frame):
+        if frame.scene != 'minigame_portal':
+            return None
+        image = frame.image
+        arrow = cv2.inRange(image[325:395, 1210:1255], (220,)*3, (255,)*3)
+        shapes = cv2.connectedComponentsWithStats(arrow)[2][1:]
+        if sum(12 <= x <= 21 and 15 <= y <= 23 and 15 <= w <= 23 and 28 <= h <= 37
+               and 260 <= area <= 465 for x, y, w, h, area in shapes) != 1:
+            return None
+        dots = cv2.inRange(image[676:700, 470:810], (220,)*3, (255,)*3)
+        current = [int(x+w//2) for x, y, w, h, area in cv2.connectedComponentsWithStats(dots)[2][1:]
+                   if 7 <= w <= 13 and 7 <= h <= 13 and 42 <= area <= 130]
+        if len(current) == 1 and len(self.vision.find_all(image, 'portal_go', roi=(0, 570, 1280, 85))) == 3:
+            return current[0]
+        return None
+
     def to_minigame_setup(self, game):
         title, destination = {'cooking': ('^食材[妙炒]廚房$', 'cooking_setup'),
                               'jump_rope': ('^蹦蹦大跳繩$', 'jump_setup')}[game]
@@ -859,9 +875,28 @@ class Navigator:
 
         if self.vision.match(portal.image, 'portal_en'):
             raise EntryUnavailable('此任務需要繁體中文遊戲介面，未進行消耗操作')
-        _, (x, y, w, h) = wait_for_frame(self, go_button, observation=portal)
+        visited = []
+        for _ in range(12):
+            if button := go_button(portal):
+                break
+            page = self.portal_page(portal)
+            self.inputs.pause(.35)
+            portal = self.observe()
+            if button := go_button(portal):
+                break
+            if page is None or self.portal_page(portal) != page:
+                continue
+            if any(abs(page-old) < 5 for old in visited):
+                raise EntryUnavailable('已巡覽所有可見小遊戲頁面，未開始遊玩')
+            visited.append(page)
+            self.inputs.click(1235, 360)
+            self.inputs.pause(.85)
+            portal = self.wait_for({'minigame_portal'}, timeout=5)
+        else:
+            raise EntryUnavailable('已達小遊戲翻頁上限，未開始遊玩')
+        x, y, w, h = button
         self.inputs.click(int(x+w/2), int(y+h/2))
-        return self.wait_for({destination})
+        return self.wait_for({destination}, timeout=15)
 
     def open_energy_settings(self, task):
         scene = {'solo_live': 'solo_setup', 'cooking': 'cooking_setup', 'jump_rope': 'jump_setup'}[task]
