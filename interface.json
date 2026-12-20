@@ -82,15 +82,6 @@
       ]
     },
     {
-      "name": "lottery",
-      "label": "$task_lottery",
-      "entry": "Daily_lottery",
-      "default_check": false,
-      "option": [
-        "lottery_entry_only"
-      ]
-    },
-    {
       "name": "cooking",
       "label": "$task_cooking",
       "entry": "Daily_cooking",
@@ -294,35 +285,6 @@
           "label": "$yes",
           "pipeline_override": {
             "DailyConfig_park_gifts_entry_only": {
-              "custom_action_param": {
-                "entry_only": true
-              }
-            }
-          }
-        }
-      ]
-    },
-    "lottery_entry_only": {
-      "type": "switch",
-      "label": "$entry_only",
-      "default_case": "No",
-      "cases": [
-        {
-          "name": "No",
-          "label": "$no",
-          "pipeline_override": {
-            "DailyConfig_lottery_entry_only": {
-              "custom_action_param": {
-                "entry_only": false
-              }
-            }
-          }
-        },
-        {
-          "name": "Yes",
-          "label": "$yes",
-          "pipeline_override": {
-            "DailyConfig_lottery_entry_only": {
               "custom_action_param": {
                 "entry_only": true
               }

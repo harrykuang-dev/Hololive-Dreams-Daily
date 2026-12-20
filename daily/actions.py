@@ -1,6 +1,7 @@
 """Maa custom actions with explicit result and entry-only evidence."""
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime
 import json
 import os
@@ -42,8 +43,7 @@ def refresh_input_scale(controller):
 ROOT = Path(__file__).resolve().parents[1]
 DAILY_STEPS = (
     ('holowork', 'holoWork', ('holowork',)),
-    ('park_gifts', '角色禮物', tuple(place.key for place in GIFT_PLACES)),
-    ('lottery', '刮刮樂', ('lottery',)),
+    ('park_gifts', '樂園禮物與抽獎', tuple(place.key for place in GIFT_PLACES) + ('lottery',)),
     ('high_low', '比大小', ('high_low',)),
     ('cooking', '料理', ()),
     ('solo_live', '單人 Auto Live', ()),
@@ -216,7 +216,9 @@ class RunDailyTask(CustomAction):
         if config.task == 'high_low' and not config.entry_only:
             data = Path(os.environ.get('PI_USER_DATA_DIR', ROOT / 'userdata')) / 'daily'
             return HighLowRunner(navigator, ROOT, data, progress).run(config)
-        if config.task in ('park_gifts', 'lottery'):
+        if config.task == 'park_gifts':
+            return self.run_park(navigator, config, progress)
+        if config.task == 'lottery':
             return ParkRunner(navigator, progress).run(config)
         if config.task == 'connect':
             observation, _ = wait_for_frame(navigator, lambda frame: frame.scene)
@@ -279,6 +281,51 @@ class RunDailyTask(CustomAction):
         if attempt is not None:
             attempt.finish(evidence=result.evidence)
         return result
+
+    def run_park(self, navigator, config, progress):
+        ledger = navigator.daily_attempts
+        day = game_day(ledger.clock())
+        count, evidence = 0, None
+        outcomes = []
+        missing = []
+        placement = WindowPlacement.load(ROOT)
+
+        def update(value):
+            progress(replace(value, completed_rounds=count + value.completed_rounds,
+                             evidence=value.evidence or evidence))
+
+        for task, label, keys in (('park_gifts', '角色禮物', {p.key for p in GIFT_PLACES}),
+                                  ('lottery', '刮刮樂', {'lottery'})):
+            navigator.inputs.check()
+            if game_day(ledger.clock()) != day:
+                raise Cancelled('遊戲已換日，已停止樂園任務')
+            if not config.entry_only and keys.issubset(ledger.completed_tasks()):
+                outcomes.append(label + '今日已完成')
+                continue
+            if placement is not None:
+                recording = navigator.recording
+                resized = restore_game_window(recording.hwnd, placement, navigator.inputs.stopping)
+                recording.mark('game_window_verified', step=task, **vars(placement), resized=resized)
+                if resized:
+                    refresh_input_scale(navigator.controller)
+            try:
+                result = ParkRunner(navigator, update).run(replace(config, task=task))
+            except EntryUnavailable:
+                missing.append(label)
+                continue
+            evidence = result.evidence or evidence
+            count += result.completed_rounds
+            if result.pending_round or result.status not in (TaskStatus.COMPLETE, TaskStatus.ENTRY_VERIFIED):
+                return replace(result, completed_rounds=count, evidence=evidence)
+            if not config.entry_only and not keys.issubset(ledger.completed_tasks()):
+                missing.append(label)
+            else:
+                outcomes.append(label + '已確認')
+            progress(TaskResult(TaskStatus.RUNNING, label + '：' + result.reason, count, evidence))
+        if missing:
+            return TaskResult(TaskStatus.FAILED, '、'.join(missing) + '尚未完整確認', count, evidence)
+        status = TaskStatus.ENTRY_VERIFIED if config.entry_only else TaskStatus.COMPLETE
+        return TaskResult(status, '｜'.join(outcomes), count, evidence)
 
     def run_routine(self, navigator, config, progress, *, resume_steps=None):
         steps = DAILY_STEPS

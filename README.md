@@ -1,5 +1,7 @@
 # hololive-Dreams Daily
 
+**Park gifts and lottery** collects character gifts before scratching one card. Each location and the lottery keep separate daily records. Entry checks visit both without claiming rewards.
+
 ## Holodori-Auto v1.4.1 integration
 
 Daily 1.4.1 pins the five minigame components to `66e7b6d`, including the shared HDR capture code, High & Low accounting and Cooking transition fixes. Jump Rope and Cooking report the diagnostic ZIP path in each worker's result. Both Live modes use the game's built-in Auto.

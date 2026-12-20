@@ -23,7 +23,7 @@ def test_routine_handles_only_the_requested_tasks(tmp_path, monkeypatch, resume_
         tasks.append(options.task)
         assert options.strategy == 'aggressive'
         keys = next(keys for task, _, keys in actions.DAILY_STEPS if task == options.task)
-        for key in keys:
+        for key in set(keys) - set(ledger.completed_tasks()):
             ledger.reserve(key).finish(evidence=f'{key}.png')
         return TaskResult(TaskStatus.COMPLETE, 'done')
 
@@ -66,7 +66,7 @@ def test_routine_handles_only_the_requested_tasks(tmp_path, monkeypatch, resume_
         assert result.completed_rounds == 3
         assert tasks == ['holowork', 'park_gifts', 'cooking', 'home']
     else:
-        assert result.completed_rounds == 7
+        assert result.completed_rounds == 6
         assert tasks == ['holowork', 'park_gifts', 'high_low', 'cooking', 'solo_live', 'missions', 'rewards', 'home']
 
 
@@ -111,3 +111,39 @@ def test_daily_solo_uses_current_balance_and_requires_observed_zero(
     result = runner.run(TaskConfig('solo_live', rounds=10, resource_budget=10), drain=True)
     assert result.status == status
     assert multipliers == expected_multipliers
+
+
+@pytest.mark.parametrize('done,entry,expected', [
+    ('none', False, ['park_gifts', 'lottery']),
+    ('gifts', False, ['lottery']),
+    ('lottery', False, ['park_gifts']),
+    ('both', False, []),
+    ('none', True, ['park_gifts', 'lottery']),
+])
+def test_combined_park_task(tmp_path, monkeypatch, done, entry, expected):
+    ledger = DailyAttempts(tmp_path)
+    gifts = [place.key for place in actions.GIFT_PLACES]
+    if done in ('gifts', 'both'):
+        for key in gifts:
+            ledger.reserve(key).finish(evidence='gift.png')
+    if done in ('lottery', 'both'):
+        ledger.reserve('lottery').finish(evidence='scratch.png')
+    nav = SimpleNamespace(daily_attempts=ledger, inputs=SimpleNamespace(check=lambda: None))
+    calls = []
+
+    def run(self, config):
+        calls.append(config.task)
+        assert config.entry_only == entry
+        if entry:
+            return TaskResult(TaskStatus.ENTRY_VERIFIED, 'entry')
+        keys = gifts if config.task == 'park_gifts' else ['lottery']
+        for key in keys:
+            ledger.reserve(key).finish(evidence='done.png')
+        return TaskResult(TaskStatus.COMPLETE, 'done', len(keys))
+
+    monkeypatch.setattr(actions.ParkRunner, 'run', run)
+    result = actions.RunDailyTask().execute(nav, TaskConfig('park_gifts', entry_only=entry))
+    assert calls == expected
+    assert result.status == (TaskStatus.ENTRY_VERIFIED if entry else TaskStatus.COMPLETE)
+    assert result.completed_rounds == (0 if entry else sum(3 if k == 'park_gifts' else 1 for k in calls))
+    assert ledger.attempted_tasks() == (set() if entry else set(gifts + ['lottery']))

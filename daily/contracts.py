@@ -22,7 +22,7 @@ class TaskStatus(StrEnum):
     NAVIGATION_VERIFIED = 'navigation_verified'
 
 
-TASKS = ('connect', 'daily_routine', 'holowork', 'park_gifts', 'lottery', 'cooking',
+TASKS = ('connect', 'daily_routine', 'holowork', 'park_gifts', 'cooking',
          'solo_live', 'high_low', 'jump_rope', 'multi_live', 'fishing', 'puka_puka', 'rewards')
 USER_ENTERED_ROUNDS = frozenset(('cooking', 'solo_live', 'multi_live'))
 
@@ -53,7 +53,7 @@ class TaskConfig:
     @classmethod
     def parse(cls, data: dict) -> 'TaskConfig':
         task = data.get('task')
-        if task not in TASKS:
+        if task not in TASKS and task != 'lottery':
             raise ConfigurationError('未知任務')
         rounds = data.get('rounds', '' if task in USER_ENTERED_ROUNDS else 1)
         rounds = integer_in_range(rounds, '局數')

@@ -107,31 +107,6 @@
       "entry_only": false
     }
   },
-  "Daily_lottery": {
-    "recognition": "DirectHit",
-    "action": "Custom",
-    "custom_action": "RunDailyTask",
-    "custom_action_param": {
-      "task": "lottery",
-      "rounds": "1",
-      "entry_only": false,
-      "multiplier": "1",
-      "resource_budget": ""
-    },
-    "focus": {
-      "Node.Action.Starting": "$starting",
-      "Node.Action.Succeeded": "$finished",
-      "Node.Action.Failed": "$failed"
-    }
-  },
-  "DailyConfig_lottery_entry_only": {
-    "recognition": "DirectHit",
-    "action": "Custom",
-    "custom_action": "RunDailyTask",
-    "custom_action_param": {
-      "entry_only": false
-    }
-  },
   "Daily_cooking": {
     "recognition": "DirectHit",
     "action": "Custom",
