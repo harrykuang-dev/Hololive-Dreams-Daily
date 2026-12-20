@@ -13,7 +13,7 @@ def make_runner(monkeypatch, views):
     nav = SimpleNamespace(
         inputs=SimpleNamespace(click=lambda *xy: clicks.append(xy), pause=lambda _: None),
         save=lambda *args: 'evidence.png',
-        text=lambda *args: [SimpleNamespace(box=(600, 650, 100, 30))])
+        received_reward_button=lambda observation: (600, 650, 100, 30))
     runner = RewardsRunner(nav, progress.append)
     sequence = iter(views)
     runner.read = lambda *args: next(sequence, views[-1])
@@ -57,6 +57,25 @@ def test_reward_popup_is_closed_only_once(monkeypatch):
     runner.collect('daily')
     assert clicks == [(1075, 635), (650, 665)]
     assert runner.claimed == 1 and not progress[-1].pending_round
+
+
+def test_persistent_get_rechecks_close_without_reclaiming(monkeypatch):
+    runner, clicks, _ = make_runner(monkeypatch, [view('achievements')]*4
+        + [view(None, 'get')]*9 + [view('achievements', 'empty')]*8)
+    runner.collect('achievements')
+    assert clicks == [(1075, 635), (650, 665), (650, 665)]
+    assert runner.claimed == 1
+
+
+@pytest.mark.parametrize('has_close', [False, True])
+def test_stuck_get_bounds_close_attempts(monkeypatch, has_close):
+    runner, clicks, _ = make_runner(monkeypatch, [view()]*4 + [view(None, 'get')])
+    if not has_close:
+        runner.nav.received_reward_button = lambda observation: None
+    with pytest.raises(NavigationError, match='未再次點擊'):
+        runner.collect('daily')
+    assert clicks == [(1075, 635)] + [(650, 665)] * (3 if has_close else 0)
+    assert runner.claimed == 0
 
 
 def test_direct_mission_points_confirmation_without_get_popup(monkeypatch):

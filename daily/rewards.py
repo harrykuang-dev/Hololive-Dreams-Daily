@@ -146,17 +146,20 @@ class RewardsRunner:
         self.nav.save(view.observation, page+'-before-claim')
         x, y, w, h = view.button
         self.nav.inputs.click(int(x+w/2), int(y+h/2))  # Never retry a claim.
-        deadline, closed = time.monotonic()+25, False
+        deadline = time.monotonic()+25
+        close_count, next_close = 0, 0
         empty_since = None
         while True:
             view = self.read()
-            if view.state == 'get' and not closed:
-                close = self.nav.text(view.observation, '^點擊關閉$', (480, 620, 350, 85))
-                if len(close) == 1:
-                    self.nav.save(view.observation, page+'-received')
-                    x, y, w, h = close[0].box
+            if view.state == 'get' and close_count < 3 and time.monotonic() >= next_close:
+                close = self.nav.received_reward_button(view.observation)
+                if close:
+                    if not close_count:
+                        self.nav.save(view.observation, page+'-received')
+                    x, y, w, h = close
                     self.nav.inputs.click(int(x+w/2), int(y+h/2))
-                    closed = True
+                    close_count += 1
+                    next_close = time.monotonic()+2
             now = time.monotonic()
             if view.page != page or view.state != 'empty':
                 empty_since = None
