@@ -4,7 +4,6 @@ No publishing or installer execution is performed. .NET10 and the Microsoft
 Visual C++ runtime remain prerequisites of the framework-dependent GUI.
 """
 import argparse
-import hashlib
 import json
 from pathlib import Path, PurePosixPath
 import shutil
@@ -20,7 +19,7 @@ PRIVATE_PARTS = {'__pycache__', '.git', '.github', 'tests', 'userdata', 'diagnos
 
 
 def git(source, *args):
-    return subprocess.check_output(['git', '-C', str(source), *args], text=True, encoding='utf-8').strip()
+    return subprocess.check_output(['git', '-C', str(source), *args], text=True, encoding='utf-8', timeout=60).strip()
 
 
 def copy_file(source, destination, boundary):
@@ -100,7 +99,7 @@ def build(gui_archive, agent_runtime, module_runtime, output):
             file = source/str(path)
             # Git LFS tracks a pointer; the working model must match its oid.
             if file.suffix.lower() in {'.onnx','.pt'}:
-                blob = subprocess.check_output(['git','-C',str(source),'show',f'HEAD:{record["path"]}/{path.as_posix()}'])
+                blob = subprocess.check_output(['git','-C',str(source),'show',f'HEAD:{record["path"]}/{path.as_posix()}'], timeout=60)
                 if blob.startswith(b'version https://git-lfs.github.com/spec/v1'):
                     fields = dict(line.split(' ',1) for line in blob.decode().splitlines()[1:])
                     if fields['oid'] != 'sha256:'+digest(file) or int(fields['size']) != file.stat().st_size:

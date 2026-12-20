@@ -1,0 +1,11 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.png binary
+*.jpg binary
+*.onnx binary
+*.pt binary
+*.bin binary
+*.avi binary
+*.mp4 binary
+*.zip binary

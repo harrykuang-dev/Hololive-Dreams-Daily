@@ -1,9 +1,9 @@
 from pathlib import Path
 
-import cv2
 import numpy as np
 import pytest
 
+import daily.vision as vision_module
 from daily.vision import Match, Vision, parse_remaining
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,6 +23,42 @@ def test_unknown_frame_has_no_scene():
 def test_overlay_cannot_be_normalized_as_an_arbitrary_desktop():
     with pytest.raises(ValueError):
         Vision.normalize(np.zeros((1080, 1728, 3), dtype=np.uint8))
+
+
+def test_normalize_returns_720p_frame_without_resizing(monkeypatch):
+    def forbid_resize(*args, **kwargs):
+        raise AssertionError('cv2.resize should not be called for 1280x720 frames')
+
+    monkeypatch.setattr(vision_module.cv2, 'resize', forbid_resize)
+    frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+    assert Vision.normalize(frame) is frame
+
+
+def test_normalize_resizes_1080p_frame_to_720p():
+    source = np.zeros((1080, 1920, 3), dtype=np.uint8)
+    source[:, :960] = 200
+    normalized = Vision.normalize(source)
+    assert normalized.shape == (720, 1280, 3)
+    assert normalized is not source
+    assert int(normalized[360, 320, 0]) == 200
+    assert int(normalized[360, 960, 0]) == 0
+
+
+@pytest.mark.parametrize('invalid_frame', [
+    None,
+    np.zeros((0, 0, 3), dtype=np.uint8),
+    np.zeros((0, 1280, 3), dtype=np.uint8),
+    np.zeros((720, 0, 3), dtype=np.uint8),
+])
+def test_normalize_rejects_empty_frames(invalid_frame):
+    with pytest.raises(ValueError, match='Empty game frame'):
+        Vision.normalize(invalid_frame)
+
+
+@pytest.mark.parametrize('shape', [(768, 1024, 3), (1080, 1728, 3), (1080, 2560, 3)])
+def test_normalize_rejects_non_16_by_9_frames(shape):
+    with pytest.raises(ValueError, match='16:9'):
+        Vision.normalize(np.zeros(shape, dtype=np.uint8))
 
 
 def test_notification_overlay_takes_precedence_over_unchanged_home_toolbar():

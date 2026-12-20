@@ -30,7 +30,7 @@ LABELS = {
 def write(path, value):
     destination = ROOT / path
     destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_text(json.dumps(value, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    destination.write_text(json.dumps(value, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
 
 
 def generate():
@@ -119,13 +119,15 @@ def generate():
                       default='1', verify=r'^(0|[1-9][0-9]?)$' if free else r'^[1-9][0-9]?$')
             add_input('resource_budget', '本次消耗上限（可空白）',
                       'Resource budget (optional)', default='', verify=r'^$|^(0|[1-9][0-9]{0,8})$')
-            interface['option'][task + '_resource_budget']['description'] = (
-                '空白時以現有資源餘量為限；0 表示不消耗資源，不會自動補充。')
+            interface['option'][task + '_resource_budget']['description'] = '$resource_budget_help'
+            translations['zh_tw']['resource_budget_help'] = '空白時以現有資源餘量為限；0 表示不消耗資源，不會自動補充。'
+            translations['en_us']['resource_budget_help'] = (
+                'Blank uses available balance; 0 allows zero-cost runs only without automatic refills.')
         if task == 'puka_puka':
             add_input('resource_budget', '能量上限（可空白）', 'Energy budget (optional)',
                       default='', verify=r'^$|^(0|[1-9][0-9]{0,8})$')
         if task == 'fishing':
-            add_input('target', '目標釣獲數', 'Target catches', default='3', verify=r'^$|^[1-9][0-9]{0,8}$')
+            add_input('target', '目標釣獲數', 'Target catches', default='3', verify=r'^[1-9][0-9]{0,8}$')
         if task in ('high_low', 'daily_routine'):
             choices = ['Conservative', 'Aggressive']
             if task == 'high_low':

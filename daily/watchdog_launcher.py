@@ -18,7 +18,7 @@ PIPE_ENV = 'HOLODORI_WATCHDOG_PIPE'
 TOKEN_ENV = 'HOLODORI_WATCHDOG_TOKEN'
 CREATE_FLAGS = (getattr(subprocess, 'CREATE_NO_WINDOW', 0)
                 | getattr(subprocess, 'CREATE_BREAKAWAY_FROM_JOB', 0)
-                | getattr(subprocess, 'ABOVE_NORMAL_PRIORITY', 0))
+                | getattr(subprocess, 'ABOVE_NORMAL_PRIORITY_CLASS', 0))
 
 
 def session_directory(root):
@@ -33,7 +33,7 @@ class WatchdogProcess:
         self.handle = self.backend.open_signal_process(pid)
         try:
             if (self.backend.creation_time(self.handle) != creation
-                    or Path(self.backend.image_path(self.handle)) != python):
+                    or Path(self.backend.image_path(self.handle)).resolve() != Path(python).resolve()):
                 raise RuntimeError('獨立監督程序身分不符')
             self.get_exit = self.backend.kernel.GetExitCodeProcess
             self.get_exit.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
@@ -129,7 +129,7 @@ class DesktopWatchdogLauncher:
             raise ValueError('Unexpected watchdog configuration')
         parent = ParentProcess(config['parent_pid'], expected_creation=config['parent_creation'])
         try:
-            if Path(parent.backend.image_path(parent.handle)) != self.python:
+            if Path(parent.backend.image_path(parent.handle)).resolve() != Path(self.python).resolve():
                 raise ValueError('Unexpected watchdog request owner')
             # The broker only starts this known script, never a caller-supplied command.
             with (directory / 'watchdog.log').open('a', encoding='utf-8') as log:

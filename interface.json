@@ -354,7 +354,7 @@
           }
         }
       },
-      "description": "空白時以現有資源餘量為限；0 表示不消耗資源，不會自動補充。"
+      "description": "$resource_budget_help"
     },
     "cooking_entry_only": {
       "type": "switch",
@@ -446,7 +446,7 @@
           }
         }
       },
-      "description": "空白時以現有資源餘量為限；0 表示不消耗資源，不會自動補充。"
+      "description": "$resource_budget_help"
     },
     "solo_live_team": {
       "type": "input",
@@ -650,7 +650,7 @@
           }
         }
       },
-      "description": "空白時以現有資源餘量為限；0 表示不消耗資源，不會自動補充。"
+      "description": "$resource_budget_help"
     },
     "jump_rope_score_limit": {
       "type": "input",
@@ -763,7 +763,7 @@
           }
         }
       },
-      "description": "空白時以現有資源餘量為限；0 表示不消耗資源，不會自動補充。"
+      "description": "$resource_budget_help"
     },
     "multi_live_team": {
       "type": "input",
@@ -823,7 +823,7 @@
           "name": "target",
           "label": "$fishing_target",
           "pipeline_type": "string",
-          "verify": "^$|^[1-9][0-9]{0,8}$",
+          "verify": "^[1-9][0-9]{0,8}$",
           "pattern_msg": "$invalid_target",
           "default": "3"
         }

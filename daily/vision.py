@@ -1,4 +1,3 @@
-"""Screen-local anchors and conservative Auto observations."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -79,12 +78,13 @@ class Vision:
         h, w = image.shape[:2]
         if abs(w / h - 16 / 9) > 0.04:
             raise ValueError('Game client must use 16:9 content')
+        if (h, w) == (720, 1280):
+            return image
         return cv2.resize(image, (1280, 720), interpolation=cv2.INTER_AREA)
 
     def match(self, frame, name: str) -> Match | None:
         entry = self.anchors[name]
         x, y, w, h = entry['roi']
-        # Solo layouts shift the boost and Auto controls horizontally.
         horizontal = {'solo_boost_button': 16, 'solo_auto_on': 26}.get(name, 8)
         x0, y0 = max(0, x-horizontal), max(0, y-8)
         search = frame[y0:min(720, y+h+8), x0:min(1280, x+w+horizontal)]
@@ -151,7 +151,8 @@ class Vision:
         results = []
         while len(results) < 12:
             _, score, _, location = cv2.minMaxLoc(scores)
-            if not np.isfinite(score) or score < self.anchors[name]['threshold']: break
+            if not np.isfinite(score) or score < self.anchors[name]['threshold']:
+                break
             px, py = location
             results.append(Match(name, score, (x+px, y+py, tw, th)))
             scores[max(0,py-th):py+th, max(0,px-tw):px+tw] = -1
@@ -169,7 +170,6 @@ class Vision:
 
 
 def parse_remaining(text: str | None) -> int | None:
-    # Bare digits are accepted only when OCR was constrained to the Auto count ROI.
     if not text:
         return None
     match = re.fullmatch(r'\s*(?:還有\s*)?([0-9]+(?:\.[0-9]+)?)\s*([kKmM萬]?)\s*(?:次)?\s*', text)

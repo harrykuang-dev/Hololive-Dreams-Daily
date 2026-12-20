@@ -1,5 +1,5 @@
-"""A separate client capture for each process, with monotonic freshness checks."""
 from contextlib import contextmanager
+import multiprocessing
 from pathlib import Path
 import sys
 import time
@@ -58,43 +58,68 @@ def worker_capture(nav):
 
 
 class NavigationFrames:
-    """DXGI only permits one duplication per output per process. Maa can own one."""
     def __init__(self, hwnd):
         self.hwnd = hwnd
+        self.connection = None
         self.process = None
 
     def read(self, *, fresh=True, stopping=lambda: False):
-        import multiprocessing
         if stopping():
+            self.close()
             raise InterruptedError()
-        if self.process is None:
-            ctx = multiprocessing.get_context('spawn')
-            self.connection, child = ctx.Pipe()
-            process = ctx.Process(target=_serve, args=(child, self.hwnd), daemon=True)
+        if self.process is None or self.connection is None:
+            self.close()
+            context = multiprocessing.get_context('spawn')
+            connection, child = context.Pipe()
+            process = context.Process(target=_serve, args=(child, self.hwnd), daemon=True)
             try:
                 process.start()
-                self.process = process
+            except BaseException:
+                try:
+                    connection.close()
+                except OSError:
+                    pass
+                raise
             finally:
-                child.close()
-        self.connection.send(True)
-        deadline = time.monotonic() + 6
-        while not self.connection.poll(.05):
-            if stopping():
-                raise InterruptedError()
-            if time.monotonic() > deadline:
-                raise TimeoutError('DXGI navigation capture timed out')
-        response = self.connection.recv()
-        if isinstance(response, str):
-            raise RuntimeError(response)
-        return response
+                try:
+                    child.close()
+                except OSError:
+                    pass
+            self.connection = connection
+            self.process = process
+        try:
+            self.connection.send(True)
+            deadline = time.monotonic() + 6
+            while not self.connection.poll(.05):
+                if stopping():
+                    raise InterruptedError()
+                if time.monotonic() > deadline:
+                    raise TimeoutError('DXGI navigation capture timed out')
+            response = self.connection.recv()
+            if isinstance(response, str):
+                raise RuntimeError(response)
+            return response
+        except BaseException:
+            self.close()
+            raise
 
     def close(self):
-        if self.process is None:
-            return
-        self.connection.close()
-        self.process.join(2)
-        if self.process.is_alive():
-            self.process.terminate()
-            self.process.join(2)
-        self.process.close()
-        self.process = None
+        connection = self.connection
+        self.connection = None
+        process = self.process
+        try:
+            if connection is not None:
+                try:
+                    connection.close()
+                except OSError:
+                    pass
+        finally:
+            try:
+                if process is not None:
+                    process.join(2)
+                    if process.is_alive():
+                        process.terminate()
+                        process.join(2)
+                    process.close()
+            finally:
+                self.process = None

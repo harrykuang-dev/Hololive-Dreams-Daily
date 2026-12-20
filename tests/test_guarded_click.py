@@ -100,7 +100,7 @@ def test_emergency_cleanup_only_sends_managed_up_events_without_focus_or_movemen
     release = ManagedInputRelease(user=user, check_desktop=lambda: None)
     assert release.released() and not events
     release.release_after_exit(SimpleNamespace(poll=lambda: 1), exclusive_input=True)
-    assert events == [[(1, 0xA5, 0x0002), (0, 0x0004)]]
+    assert events == [[(1, 0xA5, 0x0003), (0, 0x0004)]]
 
 
 def test_input_reservation_is_required_even_for_an_exited_process():

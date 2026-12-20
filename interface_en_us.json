@@ -17,6 +17,7 @@
   "invalid_multiplier": "Enter a valid value",
   "cooking_resource_budget": "Resource budget (optional)",
   "invalid_resource_budget": "Enter a valid value",
+  "resource_budget_help": "Blank uses available balance; 0 allows zero-cost runs only without automatic refills.",
   "task_solo_live": "Solo Live (Auto only)",
   "solo_live_rounds": "Rounds (required)",
   "solo_live_multiplier": "Consumption multiplier",

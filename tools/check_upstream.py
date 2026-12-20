@@ -9,11 +9,11 @@ UPSTREAM = ROOT / 'upstream/holodori'
 
 
 def git(*args):
-    return subprocess.check_output(['git', '-C', UPSTREAM, *args], text=True, encoding='utf8').strip()
+    return subprocess.check_output(['git', '-C', UPSTREAM, *args], text=True, encoding='utf-8', timeout=30).strip()
 
 
 def check(ref=None):
-    lock = json.loads((ROOT / 'dependencies.lock.json').read_text())['holodori']
+    lock = json.loads((ROOT / 'dependencies.lock.json').read_text(encoding='utf-8'))['holodori']
     head = git('rev-parse', 'HEAD')
     if head != lock['commit'] or git('status', '--porcelain', '--untracked-files=no'):
         raise ValueError('Unpinned Holodori checkout')

@@ -7,11 +7,11 @@ import time
 import cv2
 import numpy as np
 
-from .contracts import AutoObservation, ResourceObservation, TaskResult, TaskStatus
+from .contracts import TaskResult, TaskStatus
 from .guarded_click import LIVE_START_ROI
 from .inputs import Cancelled, InputFailure
 from .navigation import NavigationError, wait_for_frame
-from .resources import (EnergySettings, ResourceUnavailable, parse_consumption, read_one, read_setup_cost,
+from .resources import (EnergySettings, ResourceUnavailable, read_one, read_setup_cost,
                         read_energy_balance, record_post_round_energy)
 from .vision import parse_remaining
 from .live_validation import LiveBlocked, LiveState, LiveUnconfirmed, validate_live_start

@@ -5,8 +5,8 @@ import time
 import pytest
 
 from daily.contracts import AutoObservation, ResourceObservation, TaskConfig
-from daily.live import LiveBlocked, LiveControls, LiveState, parse_consumption
-from daily.resources import EnergySelection, read_setup_cost
+from daily.live import LiveBlocked, LiveControls, LiveState
+from daily.resources import EnergySelection, parse_consumption, read_setup_cost
 
 
 def controls(state):

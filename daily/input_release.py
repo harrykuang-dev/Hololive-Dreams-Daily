@@ -99,7 +99,7 @@ class ManagedInputRelease:
         values[0].type = 1  # INPUT_KEYBOARD
         values[0].ki.wVk = 0xA5  # VK_RMENU; match the pinned Maa Seize input.
         values[0].ki.wScan = self.user.MapVirtualKeyW(0xA5, 0)
-        values[0].ki.dwFlags = 0x0002  # KEYEVENTF_KEYUP only.
+        values[0].ki.dwFlags = 0x0001 | 0x0002
         values[1].type = 0  # INPUT_MOUSE
         values[1].mi.dwFlags = 0x0004  # MOUSEEVENTF_LEFTUP only.
         if self.user.SendInput(2, values, ctypes.sizeof(_Input)) != 2:

@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install dependencies
+        run: python -m pip install -r requirements-dev.txt
+      - name: Build resources
+        run: python tools/build_resources.py
+      - name: Check generated resources
+        run: git diff --exit-code
+      - name: Validate resources
+        run: python tools/validate_resources.py
+      - name: Check upstream lock
+        run: python tools/check_upstream.py
+      - name: Run tests
+        run: python -m pytest -q

@@ -1,6 +1,7 @@
 """Validate interface/pipeline schemas, references, and required blank counts."""
 import json
 from pathlib import Path
+import re
 import sys
 
 import jsonschema
@@ -48,6 +49,14 @@ def validate():
         field = interface['option'][task + '_rounds']['inputs'][0]
         assert 'default' not in field
         assert pipeline[setting_node(task, 'rounds')]['custom_action_param']['rounds'] == ''
+    language_strings = [load(lang_path) for lang_path in interface['languages'].values()]
+    for option_name, option in interface['option'].items():
+        if 'description' in option:
+            description = option['description']
+            assert isinstance(description, str) and description.startswith('$'), option_name
+            assert all(description[1:] in strings for strings in language_strings), option_name
+    fishing_verify = interface['option']['fishing_target']['inputs'][0]['verify']
+    assert re.search(fishing_verify, '') is None
     print(f'Validated {len(interface["task"])} tasks, {len(interface["option"])} options and two languages.')
 
 
