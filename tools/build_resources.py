@@ -7,6 +7,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from daily import __version__
 from daily.contracts import TASKS, USER_ENTERED_ROUNDS
 from daily.settings import defaults, setting_node
 
@@ -36,7 +37,7 @@ def write(path, value):
 def generate():
     interface = {
         'interface_version': 2, 'name': 'HololiveDreamsDaily',
-        'label': '$title', 'title': '$title', 'version': '0.1.0',
+        'label': '$title', 'title': '$title', 'version': __version__,
         'languages': {'zh_tw': 'interface_zh_tw.json', 'en_us': 'interface_en_us.json'},
         'description': '$description', 'license': 'THIRD_PARTY_NOTICES.md',
         'controller': [{'name': 'SteamWin32', 'label': '$controller', 'type': 'Win32',
@@ -51,10 +52,10 @@ def generate():
     }
     translations = {
         'zh_tw': {'title': 'hololive-Dreams 日常',
-                  'description': '以遊戲內建 Auto 完成 Live，並整合四個小遊戲與日常流程。',
+                  'description': '以遊戲內建 Auto 完成 Live，並整合五個小遊戲與日常流程。',
                   'controller': 'Steam 客戶端（前景）', 'resource': '繁體中文'},
         'en_us': {'title': 'hololive-Dreams Daily',
-                  'description': 'Daily routines and four minigames. Live uses the game-provided Auto only.',
+                  'description': 'Daily routines and five minigames. Live uses the game-provided Auto only.',
                   'controller': 'Steam client (foreground)', 'resource': 'Traditional Chinese'},
     }
     pipeline = {'DailyOCR': {'recognition': 'OCR', 'expected': ['.*'],
@@ -127,12 +128,17 @@ def generate():
         if task == 'fishing':
             add_input('target', '目標釣獲數', 'Target catches', default='3', verify=r'^$|^[1-9][0-9]{0,8}$')
         if task in ('high_low', 'daily_routine'):
+            choices = ['Conservative', 'Aggressive']
+            if task == 'high_low':
+                choices.append('Single')
+                translations['zh_tw']['high_low_single'] = '只玩一局（保守）'
+                translations['en_us']['high_low_single'] = 'One hand (conservative)'
             option_name = task + '_strategy'
             interface['option'][option_name] = {
                 'type': 'select', 'label': '$' + option_name, 'default_case': 'Conservative',
                 'cases': [{'name': name, 'label': '$high_low_' + name.lower(), 'pipeline_override': {
                     setting_node(task, 'strategy'): {'custom_action_param': {'strategy': name.lower()}}}}
-                    for name in ('Conservative', 'Aggressive')]}
+                    for name in choices]}
             row['option'].append(option_name)
             translations['zh_tw'].update({option_name: '比大小策略', 'high_low_conservative': '保守', 'high_low_aggressive': '激進'})
             translations['en_us'].update({option_name: 'High & Low strategy', 'high_low_conservative': 'Conservative', 'high_low_aggressive': 'Aggressive'})

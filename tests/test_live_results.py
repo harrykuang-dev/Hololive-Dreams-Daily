@@ -112,3 +112,25 @@ def test_next_fallback_requires_complete_unique_label_and_does_not_hide_ambiguit
 def test_next_label_is_not_used_outside_a_verified_live_result():
     runner = SoloLiveRunner(SimpleNamespace(text=lambda *a: pytest.fail('No speculative Next search')))
     assert runner.next_buttons(SimpleNamespace(scene=None)) == []
+
+
+@pytest.mark.parametrize('arrow, visible, allowed', [
+    (True, {'下', '步'}, True), (False, {'下', '步'}, False), (True, {'下'}, False), (True, {'步'}, False),
+])
+def test_covered_next_requires_arrow_and_both_visible_characters(arrow, visible, allowed):
+    import cv2
+    from daily.multiplayer import MultiplayerLiveRunner
+    image = np.zeros((720, 1280, 3), np.uint8)
+    if arrow:
+        cv2.arrowedLine(image, (1092, 653), (1107, 653), (255,)*3, 3, tipLength=.42)
+    frame = SimpleNamespace(scene='live_result', image=image)
+    def text(obs, expected, roi, *, only_rec=False):
+        if expected == '^獲得活動獎勵$':
+            return [SimpleNamespace(text='獲得活動獎勵')]
+        return [SimpleNamespace(text=word, box=roi) for word in visible if only_rec and expected == '^'+word+'$']
+
+    nav = SimpleNamespace(text=text)
+    assert bool(SoloLiveRunner(nav).next_buttons(frame)) is allowed
+    page, button = MultiplayerLiveRunner(nav, None).result_page(frame)
+    assert bool(button) is allowed
+    assert page == ('event' if allowed else None)

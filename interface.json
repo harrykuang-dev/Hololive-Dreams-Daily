@@ -3,7 +3,7 @@
   "name": "HololiveDreamsDaily",
   "label": "$title",
   "title": "$title",
-  "version": "0.1.0",
+  "version": "1.4.1",
   "languages": {
     "zh_tw": "interface_zh_tw.json",
     "en_us": "interface_en_us.json"
@@ -580,6 +580,17 @@
             "DailyConfig_high_low_strategy": {
               "custom_action_param": {
                 "strategy": "aggressive"
+              }
+            }
+          }
+        },
+        {
+          "name": "Single",
+          "label": "$high_low_single",
+          "pipeline_override": {
+            "DailyConfig_high_low_strategy": {
+              "custom_action_param": {
+                "strategy": "single"
               }
             }
           }

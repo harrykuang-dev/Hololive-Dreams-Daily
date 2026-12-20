@@ -66,7 +66,7 @@ class TaskConfig:
         if entry not in (True, False, 'true', 'false'):
             raise ConfigurationError('入口驗證選項無效')
         strategy = data.get('strategy', 'conservative')
-        if strategy not in ('conservative', 'aggressive'):
+        if strategy not in ('conservative', 'aggressive') and not (task == 'high_low' and strategy == 'single'):
             raise ConfigurationError('比大小策略無效')
         return cls(task=task, rounds=rounds, multiplier=multiplier,
                    entry_only=entry is True or entry == 'true',

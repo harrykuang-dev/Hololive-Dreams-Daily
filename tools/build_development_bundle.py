@@ -114,12 +114,12 @@ def build(gui_archive, agent_runtime, module_runtime, output):
         copy_file(cooking/path, output/'upstream/holodori/components/cooking'/path, cooking)
     (output/'BUNDLE.md').write_text(
         '# Development bundle / 開發測試包\n\n'
-        'Daily execution remains incomplete. This is a local development build, not a binary release.\n'
-        '完整日常仍未驗收；此為本機開發測試包。\n\n'
+        'This local development build includes pinned Holodori-Auto modules. See README.md for recorded checks.\n'
+        '本機開發測試包包含鎖定版本的 Holodori-Auto 模組，實測範圍請見 README.zh-TW.md。\n\n'
         'Requires Windows x64, .NET10 and the Microsoft Visual C++ runtime. The game must already be open.\n'
         '須具備 Windows x64、.NET10 與 Microsoft Visual C++ 執行階段，並先開啟遊戲。\n'
         'Only Connect is selected by default. Cooking and Live round counts must be entered.\n'
-        '預設只勾選連接遊戲；料理及 Live 局數須自行填寫。\n', encoding='utf-8')
+        '預設只勾選連接遊戲，料理及 Live 局數須自行填寫。\n', encoding='utf-8')
     manifest = {'schema_version':1, 'development':True, 'source_commit':git(ROOT,'rev-parse','HEAD'),
                 'dependencies':lock, 'files':{str(p.relative_to(output)).replace('\\','/'):digest(p)
                     for p in sorted(output.rglob('*')) if p.is_file()}}

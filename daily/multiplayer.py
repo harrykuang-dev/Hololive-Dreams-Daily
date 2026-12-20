@@ -1,12 +1,15 @@
 """Multiplayer Live with one independently supervised start per round."""
 import time
 
+import cv2
+import numpy as np
+
 from .auto_deadline import AutoDeadline, CountdownObservation
 from .auto_supervisor import AutoGuardError
 from .contracts import TaskResult, TaskStatus
 from .guarded_click import GuardedClickError
 from .inputs import Cancelled, InputFailure
-from .live import LiveControls
+from .live import LiveControls, read_covered_next
 from .live_validation import LiveBlocked, LiveUnconfirmed, validate_live_start
 from .navigation import NavigationError, wait_for_frame
 from .resources import read_energy_balance
@@ -16,6 +19,24 @@ NEXT_ROI = (1060, 620, 180, 75)
 RESULT_ORDER = ('group', 'auto', 'rewards', 'member_exp', 'event')
 SONG_AUTO_ROI = (718, 608, 108, 61)
 REPLAY_ROI = (395, 390, 195, 100)
+
+
+def include_auto_checked(image):
+    control = image[109:136, 939:965]
+    if control.shape != (27, 26, 3):
+        return False
+    high, low = control.max(axis=2), control.min(axis=2)
+    fill = (high >= 170) & (high-low >= 45)
+    mark = low > 220
+    if fill.mean() < .45 or not .09 < mark.mean() < .31:
+        return False
+    for stroke in (4, 5):
+        expected = np.zeros(mark.shape, np.uint8)
+        cv2.polylines(expected, [np.array([[6, 13], [11, 18], [20, 9]], np.int32)], False, 1, stroke)
+        overlap = 2 * (mark & (expected > 0)).sum() / (mark.sum() + expected.sum())
+        if overlap >= .75:
+            return True
+    return False
 
 
 def exact(nav, frame, label, roi):
@@ -60,6 +81,8 @@ class MultiplayerLiveRunner:
                     guard.close()
                 if budget is not None:
                     budget -= state.effective_cost
+                self.progress(TaskResult(TaskStatus.RUNNING, f'已確認第 {number} 局多人 Live 的內建 Auto，等待結算',
+                                         completed, evidence, pending_round=True))
                 def confirmed(frame):
                     nonlocal completed, pending, evidence
                     evidence = self.nav.save(frame, 'multi-auto-result')
@@ -94,11 +117,7 @@ class MultiplayerLiveRunner:
         label = exact(self.nav, frame, r'^包含\s*AUTO$', (970, 100, 122, 45))
         if label is None:
             return None
-        control = frame.image[109:136, 939:965]
-        high, low = control.max(axis=2), control.min(axis=2)
-        fill = (high >= 170) & (high - low >= 65)
-        white = low > 220
-        if not (.35 < fill.mean() and .08 < white.mean() and white[5:22, 5:21].any()):
+        if not include_auto_checked(frame.image):
             raise LiveBlocked('請先勾選多人選單的「包含 AUTO」')
         return exact(self.nav, frame, r'^GRADE$', (892, 233, 245, 70))
 
@@ -107,7 +126,7 @@ class MultiplayerLiveRunner:
         reported_ready_wait = False
         while True:
             guard.check()
-            frame = self.nav.observe()
+            frame = self.nav.observe(multiplayer=True)
             if frame.scene == 'multi_ready':
                 timer = self.controls.read_timer(frame)
                 if timer is not None:
@@ -171,9 +190,12 @@ class MultiplayerLiveRunner:
         return exact(self.nav, frame, r'^再玩一次(?:\s*相同遊戲)?$', REPLAY_ROI)
 
     def result_page(self, frame):
-        button = exact(self.nav, frame, r'^(?:[→➜]\s*)?下一步$', NEXT_ROI)
-        if button is None:
+        buttons = self.nav.text(frame, r'^(?:[→➜]\s*)?下一步$', NEXT_ROI)
+        if not buttons and frame.scene in ('live_result', None):
+            buttons = read_covered_next(self.nav, frame)
+        if len(buttons) != 1:
             return None, None
+        button = buttons[0]
         if exact(self.nav, frame, r'^獲得活動獎勵$', (660, 132, 205, 58)):
             return 'event', button
         if exact(self.nav, frame, r'^成員\s*EXP(?:\s+[0-9]+)?$', (206, 112, 215, 60)):

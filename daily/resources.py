@@ -175,7 +175,7 @@ class EnergySettings:
             if button is None:
                 raise NavigationError('所選倍率超出目前能量設定範圍，或調整按鈕無法辨識')
             x, y, w, h = button.box
-            self.nav.inputs.click(x+w//2, y+h//2)
+            self.nav.inputs.click(x+w//2, y+h-2)
             observation, updated = self.wait_read(self.nav.observe(), changed_from=selection.multiplier)
             # One button press must change the setting in the requested direction.
             direction = 1 if anchor == 'energy_plus' else -1

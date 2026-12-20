@@ -128,10 +128,13 @@ class MinigameResults:
         if len(words.intersection({'活動加成', '已持有的活動加成指定成員', '未持有活動加成指定成員', '已解鎖全部劇情'})) < 2:
             return None
         buttons = self.nav.text(observation, '下一步$', (980, 610, 260, 90))
-        if not buttons and self.prefix == 'cooking':
-            # The cursor can cover the middle stroke of 下一步. The other
-            # button on this event page is above this tightly bounded crop.
-            buttons = self.nav.text(observation, r'^下[一－-]?步$', (1057, 638, 78, 30))
+        if not buttons:
+            buttons = self.nav.text(observation, r'^下.?步$', (1057, 638, 78, 30))
+        if not buttons:
+            first = self.nav.text(observation, '^下$', (1056, 638, 26, 30), only_rec=True)
+            last = self.nav.text(observation, '^步$', (1104, 638, 27, 30), only_rec=True)
+            if len(first) == len(last) == 1:
+                return 1057, 638, 78, 30
         return buttons[0].box if len(buttons) == 1 else None
 
     def finish_event(self, observation=None, button=None):

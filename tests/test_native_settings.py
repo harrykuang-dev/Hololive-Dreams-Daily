@@ -41,6 +41,7 @@ def test_multiple_ui_options_survive_real_maa_overrides(tmp_path):
              ('solo_live', {'rounds': '2', 'multiplier': '5', 'resource_budget': '10',
                             'team': '4', 'song': 'Miracle Palette', 'entry_only': False}),
              ('high_low', {'strategy': 'aggressive', 'entry_only': False}),
+             ('high_low', {'strategy': 'single', 'entry_only': False}),
              ('daily_routine', {'strategy': 'aggressive'})]
     for task, options in cases:
         overrides = [{setting_node(task, field): {'custom_action_param': {field: value}}}

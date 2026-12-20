@@ -4,6 +4,7 @@ import re
 from dataclasses import replace
 from pathlib import Path
 
+from .capture import worker_capture
 from .contracts import TaskResult, TaskStatus, ConfigurationError
 from .resources import ResourceUnavailable
 from .workers import WorkerSupervisor, WorkerError
@@ -54,8 +55,6 @@ def run_raft(nav, root, data, config, progress):
     if not python.is_file() or not (modules / 'puka_puka/pilot.py').is_file():
         raise ConfigurationError('浮台棋模組尚未準備')
     nav.open_raft_portal()
-    if getattr(nav, "frames", None) is not None:
-        nav.frames.close()
     worker = WorkerSupervisor(root, python, data / 'workers', module_root=modules,
         stopping=lambda: nav.context.tasker.stopping, guard=nav.inputs.check,
         progress=report, emergency_release=lambda: nav.inputs.wait(nav.controller.post_touch_up(0)))
@@ -63,7 +62,8 @@ def run_raft(nav, root, data, config, progress):
     request = replace(config, rounds=1) if bounded else config
     while completed < config.rounds:
         try:
-            outcome = worker.run(request, timeout=120 + 900 * request.rounds, on_ready=ready)
+            with worker_capture(nav):
+                outcome = worker.run(request, timeout=120 + 900 * request.rounds, on_ready=ready)
         except ResourceUnavailable as error:
             return TaskResult(TaskStatus.SKIPPED, str(error), completed)
         if config.entry_only:

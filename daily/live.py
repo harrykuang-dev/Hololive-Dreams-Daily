@@ -18,6 +18,38 @@ from .live_validation import LiveBlocked, LiveState, LiveUnconfirmed, validate_l
 from .auto_deadline import CountdownObservation
 
 
+def empty_live_team(image):
+    if image is None:
+        return False
+    for center in (491, 651, 811, 971, 1131):
+        patch = image[261:315, center-27:center+27]
+        if patch.shape != (54, 54, 3):
+            return False
+        white = cv2.inRange(patch, (215,)*3, (255,)*3)
+        shapes = cv2.connectedComponentsWithStats(white)[2][1:]
+        if not any(abs(x+w/2-27) < 4 and abs(y+h/2-27) < 4 and 26 <= w <= 32 and
+                   26 <= h <= 32 and 330 <= size <= 495 for x, y, w, h, size in shapes):
+            return False
+        if min(white[24:29, 15:38].mean(), white[15:38, 24:29].mean()) < 200:
+            return False
+    return True
+
+
+def read_covered_next(nav, frame):
+    if getattr(frame, 'image', None) is None:
+        return []
+    arrow = cv2.inRange(frame.image[635:669, 1083:1116], (220,)*3, (255,)*3)
+    shapes = cv2.connectedComponentsWithStats(arrow)[2][1:]
+    if sum(3 <= x <= 11 and 7 <= y <= 15 and 16 <= w <= 24 and 10 <= h <= 19 and 65 <= area <= 175
+           for x, y, w, h, area in shapes) != 1:
+        return []
+    first = nav.text(frame, '^下$', (1116, 638, 26, 31), only_rec=True)
+    last = nav.text(frame, '^步$', (1159, 638, 27, 31), only_rec=True)
+    if len(first) == len(last) == 1 and first[0].text.strip() == '下' and last[0].text.strip() == '步':
+        return first
+    return []
+
+
 class LiveControls:
     def __init__(self, navigator):
         self.nav = navigator
@@ -70,6 +102,8 @@ class LiveControls:
             raise LiveBlocked('不支援此 Live 任務')
         if observation.scene != expected:
             raise LiveUnconfirmed('尚未確認 Live 開始畫面')
+        if expected == 'solo_setup' and empty_live_team(getattr(observation, 'image', None)):
+            raise LiveBlocked('目前隊伍的五個卡位均為空，未開始演出')
         buttons = self.nav.text(observation, '決定$', LIVE_START_ROI)
         if len(buttons) != 1:
             raise LiveUnconfirmed('無法唯一確認 Live 決定按鈕')
@@ -113,7 +147,7 @@ class SoloLiveRunner:
             # a wide crop. Retry the fixed full label, never accept just 一步.
             buttons = [item for item in self.nav.text(observation, '^下一步$', (1105, 630, 95, 50))
                        if getattr(item, 'text', '').strip() == '下一步']
-        return buttons
+        return buttons or read_covered_next(self.nav, observation)
 
     def run(self, config, *, drain=False):
         completed, spent, pending, evidence = 0, 0, False, None

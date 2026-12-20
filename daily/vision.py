@@ -20,20 +20,45 @@ class Match:
     box: tuple[int, int, int, int]
 
 
-THEMED = {'solo_setup', 'solo_auto_on', 'multi_auto_on', 'home_games_button', 'home_games_dxgi', 'portal_en', 'portal_go', 'portal_go_en',
-          'minigame_portal', 'notifications', 'park_interact_key', 'park_dialogue_next',
-          'notification_header_en', 'daily_missions', 'gifts', 'achievements', 'holowork', 'map_card_close'}
+THEMED = frozenset({
+    'home', 'home_games_button', 'home_games_dxgi', 'live_portal', 'multi_portal', 'live_result',
+    'solo_setup', 'multi_ready', 'solo_auto_on', 'multi_auto_on', 'portal_en', 'portal_go', 'portal_go_en',
+    'minigame_portal', 'jump_result', 'cooking_result', 'fishing_map_second', 'fishing_setup_second',
+    'notifications', 'park_interact_key', 'park_dialogue_next', 'notification_header_en', 'daily_missions',
+    'event_missions', 'event_list', 'gifts', 'achievements', 'holowork', 'holowork_get', 'map_card_close',
+    'high_low_close', 'energy_minus', 'energy_plus',
+})
 
 
 def template_scores(search, template, name):
     scores = cv2.matchTemplate(search, template, cv2.TM_CCOEFF_NORMED)
     if name not in THEMED:
         return scores
+
     def shape(image):
         b, g, r = cv2.split(image)
         return cv2.min(cv2.min(b, g), r)
-    contours = cv2.matchTemplate(shape(search), shape(template), cv2.TM_CCOEFF_NORMED)
-    return np.maximum(scores, contours) if np.std(shape(template)) > 12 else scores
+
+    pattern = shape(template)
+    if cv2.meanStdDev(pattern)[1].item() <= 12:
+        return scores
+    layer = shape(search)
+    contours = cv2.matchTemplate(layer, pattern, cv2.TM_CCOEFF_NORMED)
+    if name in {'notifications', 'notification_header_en'}:
+        header = cv2.matchTemplate(cv2.subtract(layer, 160), cv2.subtract(pattern, 160), cv2.TM_CCOEFF_NORMED)
+        contours = np.maximum(contours, header)
+    return np.maximum(scores, contours)
+
+
+TOOLBAR_AREAS = {'遊戲': (13, 13, 32, 26), 'Live': (90, 9, 35, 44), '任務': (160, 10, 24, 40)}
+
+
+def toolbar_pattern(template, area):
+    x, y, w, h = area
+    icon = template[y:y+h, x:x+w]
+    light = icon.min(axis=2) > 218
+    ink = (icon.min(axis=2) < 90) & (icon.max(axis=2) < 170)
+    return icon.min(axis=2), light, ink
 
 
 class Vision:
@@ -44,6 +69,8 @@ class Vision:
                        for name, record in self.anchors.items()}
         if any(image is None for image in self.images.values()):
             raise FileNotFoundError('Missing UI anchor')
+        self.toolbar = {name: toolbar_pattern(self.images['home'], area)
+                        for name, area in TOOLBAR_AREAS.items()} if 'home' in self.images else {}
 
     @staticmethod
     def normalize(image):
@@ -78,6 +105,26 @@ class Vision:
                 return None
         return Match(name, score, (x0+location[0], y0+location[1], w, h))
 
+    def toolbar_icons(self, frame):
+        icons = {}
+        for label, (pattern, light, ink) in self.toolbar.items():
+            x, y, w, h = TOOLBAR_AREAS[label]
+            x += self.anchors['home']['roi'][0]
+            y += self.anchors['home']['roi'][1]
+            region = frame[y-2:y+h+2, x-2:x+w+2].min(axis=2)
+            if region.shape != (h+4, w+4) or not light.any() or not ink.any():
+                continue
+            scores = cv2.matchTemplate(region, pattern, cv2.TM_CCOEFF_NORMED,
+                                       mask=(light | ink).astype(np.uint8))
+            _, score, _, (dx, dy) = cv2.minMaxLoc(np.where(np.isfinite(scores), scores, -1))
+            if score < .91:
+                continue
+            icon = region[dy:dy+h, dx:dx+w]
+            white = icon[light].mean()
+            if white > 220 and white - icon[ink].mean() > 24:
+                icons[label] = (x+dx-2, y+dy-2, w, h)
+        return icons
+
     def scene(self, frame) -> str | None:
         candidates = [match for name in self.anchors if self.anchors[name].get('scene', True)
                       and '_auto_on' not in name
@@ -85,6 +132,8 @@ class Vision:
         if not candidates:
             if 'portal_en' in self.images and self.match(frame, 'portal_en'):
                 return 'minigame_portal'
+            if len(self.toolbar_icons(frame)) >= 2:
+                return 'home'
             return None
         highest_priority = max(self.anchors[match.name].get('priority', 0) for match in candidates)
         candidates = [match for match in candidates

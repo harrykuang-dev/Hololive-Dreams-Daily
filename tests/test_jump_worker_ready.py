@@ -35,6 +35,7 @@ class JumpRopeBot:
   self.cancelled=self.stopping()
 ''',
         'batch_session.py': '''from dataclasses import dataclass
+from types import SimpleNamespace
 from jump_rope_bot import BotConfig
 @dataclass
 class SessionConfig:
@@ -44,8 +45,9 @@ class SessionConfig:
  score_limit:int|None
 class BatchSession:
  def __init__(self,config,bot_factory,base,notify):
-  self.factory,self.directory=bot_factory,base
-  self.diagnostics=None
+  self.notify=notify
+  self.factory,self.directory=bot_factory,base/'.staging-run'
+  self.diagnostics=SimpleNamespace(archive=base/'jump_rope-test.zip')
   self.stopped=False
   self.completed_rounds=0
   self.stop_reason='not_started'
@@ -54,6 +56,7 @@ class BatchSession:
   bot=self.factory(BotConfig(),stop_requested=lambda:self.stopped)
   bot.run()
   self.stop_reason='stopped' if self.stopped or bot.cancelled else 'round_finished'
+  self.notify('round_done',(1,self.stop_reason,238))
   if self.stop_reason=='round_finished':self.completed_rounds=1
 '''}
     for name, text in modules.items():
@@ -71,8 +74,14 @@ def test_real_jump_adapter_waits_for_capture_ready_then_parent_authorization(tmp
         assert not list((tmp_path / 'jobs').rglob('start.json'))
         seen.append(status['job_id'])
         return {'cost': 0}
-    assert runner.run(TaskConfig('jump_rope', rounds=1), on_ready=ready, timeout=10).completed == 1
+    outcome = runner.run(TaskConfig('jump_rope', rounds=1), on_ready=ready, timeout=10)
+    assert outcome.completed == 1
+    archive = Path(outcome.evidence['diagnostic_archive'])
+    assert archive.name == 'jump_rope-test.zip'
+    assert archive.parent == Path(outcome.evidence['diagnostic_directory'])
     assert len(seen) == 1
+    log = tmp_path / 'jobs' / seen[0] / 'worker.log'
+    assert '"tap_count": 238' in log.read_text(encoding='utf-8')
 
 
 def test_real_jump_adapter_stops_when_sink_cannot_obtain_authorization(tmp_path):

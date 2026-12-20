@@ -1,6 +1,6 @@
 {
   "title": "hololive-Dreams 日常",
-  "description": "以遊戲內建 Auto 完成 Live，並整合四個小遊戲與日常流程。",
+  "description": "以遊戲內建 Auto 完成 Live，並整合五個小遊戲與日常流程。",
   "controller": "Steam 客戶端（前景）",
   "resource": "繁體中文",
   "task_connect": "連接遊戲",
@@ -27,6 +27,7 @@
   "solo_live_song": "歌曲（空白為沿用）",
   "invalid_song": "請填入有效數值",
   "task_high_low": "High & Low",
+  "high_low_single": "只玩一局（保守）",
   "high_low_strategy": "比大小策略",
   "task_jump_rope": "跳繩",
   "jump_rope_rounds": "局數（必填）",

@@ -107,7 +107,8 @@ def test_games_navigation_requires_home_and_positive_label_or_gamepad(labels, ic
     nav.to_home = lambda: calls.append('home')
     nav.wait_for = lambda scenes, **kwargs: Observation(None, next(iter(scenes)), 0)
     nav.text = lambda *a, **k: [SimpleNamespace(box=(814,37,29,24))] * labels
-    nav.vision = SimpleNamespace(match=lambda *a: SimpleNamespace(box=(814,37,29,24)) if icon else None)
+    nav.vision = SimpleNamespace(match=lambda *a: SimpleNamespace(box=(814,37,29,24)) if icon else None,
+                                 toolbar_icons=lambda _: {})
     def cancel_wait(_):
         raise Cancelled('test stopped during recognition')
     nav.inputs = SimpleNamespace(click=lambda *a: calls.append(a), pause=cancel_wait)

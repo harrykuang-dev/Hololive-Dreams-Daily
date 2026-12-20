@@ -5,7 +5,7 @@ import time
 
 from .calendar import DailyUnavailable
 from .contracts import ConfigurationError, TaskResult, TaskStatus
-from .navigation import NavigationError, wait_for_frame
+from .navigation import NavigationError
 from .workers import WorkerSupervisor
 
 
@@ -17,41 +17,45 @@ class HighLowRunner:
         return self.nav.high_low_idle_table(observation) is not None
 
     def dialogue_button(self, observation):
-        if observation.scene != 'park_dialogue':
+        if observation.scene not in ('park_dialogue', None):
             return None
         footer = self.nav.vision.match(observation.image, 'park_dialogue_next')
-        # All park dialogue can share the footer. The playing-card icon
-        # above the host distinguishes High & Low, even on a resumed run.
-        if footer is None or len(self.nav.vision.find_all(
-                observation.image, 'high_low_host_icon', roi=(400, 110, 480, 255))) != 1:
+        if footer is None and not self.nav.park_dialogue_footer(observation):
             return None
-        x, y, w, h = footer.box
-        return x + 4*w//5, y + h//2  # The white continuation arrow, beside E.
+        icons = self.nav.vision.find_all(observation.image, 'high_low_host_icon', roi=(270, 65, 740, 370))
+        if len(icons) != 1:
+            return None
+        return (1038, 690)
 
     def open_table(self):
-        def stage(frame):
-            if self.table(frame):
-                return 'table'
-            if self.dialogue_button(frame) is not None:
-                return 'dialogue'
-            if frame.scene == 'home' and len(self.nav.text(frame, '^比大小$', (700, 300, 560, 310))) == 1:
-                return 'entry'
-
-        _, current = wait_for_frame(self.nav, stage)
-        if current == 'table':
-            return
-        if current == 'entry':
-            self.nav.inputs.key(0x45, .12)
-        self.nav.inputs.pause(2.5)
-        clicked = False
+        deadline = time.monotonic() + 23
+        interacted = False
+        previous = None
+        clicks = 0
+        next_click = 0.
         while True:
-            observation = self.nav.observe()
-            if self.table(observation):
+            frame = self.nav.observe()
+            if self.table(frame):
                 return
-            if not clicked and (button := self.dialogue_button(observation)):
-                self.nav.inputs.click(*button)
-                clicked = True
-            self.nav.inputs.pause(.2)
+            now = time.monotonic()
+            if now >= deadline:
+                self.nav.save(frame, 'high-low-entry-unconfirmed')
+                raise NavigationError('未能確認比大小牌桌，未投注')
+            button = self.dialogue_button(frame)
+            if button is not None:
+                interacted = True
+                if previous == button and clicks < 4 and now >= next_click:
+                    self.nav.inputs.click(*button)
+                    clicks += 1
+                    next_click = time.monotonic() + 2.5
+                    button = None
+            elif (not interacted and frame.scene == 'home'
+                  and len(self.nav.text(frame, '^比大小$', (700, 300, 560, 310))) == 1):
+                self.nav.inputs.key(0x45, .12)
+                interacted = True
+                next_click = time.monotonic() + 1.
+            previous = button
+            self.nav.inputs.pause(.25)
 
     def finished_button(self, observation):
         if not self.nav.vision.match(observation.image, 'high_low_close'):
@@ -62,42 +66,40 @@ class HighLowRunner:
         ends = self.nav.text(observation, '^結束$', (930, 610, 300, 75))
         return ends[0].box if len(ends) == 1 else None
 
-    def exit_dialogue(self, observation):
-        if getattr(observation, 'scene', None) != 'park_dialogue':
-            return None
-        button = self.dialogue_button(observation)
-        if button and len(self.nav.text(observation, r'^今天已經結束了[～~ ]*下次再來玩吧[～~ ]*$', (300, 606, 680, 68))) == 1:
-            return button
-        return None
-
     def leave_table(self):
-        deadline = time.monotonic()+15
-        finished_closed = False
-        while time.monotonic() < deadline:
+        deadline = time.monotonic()+30
+        finished_closed = table_closed = False
+        last_button = None
+        clicks = 0
+        next_click = 0.
+        while True:
             observation = self.nav.observe()
+            if time.monotonic() >= deadline:
+                self.nav.save(observation, 'high-low-exit-unconfirmed')
+                raise NavigationError('比大小已停止，未確認安全的離開牌桌按鈕')
             if observation.scene == 'home':
                 return self.nav.wait_for({'home'}, timeout=5)
-            if button := self.exit_dialogue(observation):
+            button = self.dialogue_button(observation)
+            if button and last_button == button and time.monotonic() >= next_click and clicks < 3:
                 self.nav.inputs.click(*button)
-                return self.nav.wait_for({'home'}, timeout=15)
-            close = self.nav.vision.match(observation.image, 'high_low_close')
-            if close is not None and self.table(observation):
+                clicks += 1
+                next_click = time.monotonic() + 2.5
+                button = None
+            elif not table_closed and (close := self.nav.high_low_idle_table(observation)):
                 x, y, w, h = close.box
                 self.nav.inputs.click(x+w//2, y+h//2)
-                return self.nav.wait_for({'home'}, timeout=20)
-            if not finished_closed and (button := self.finished_button(observation)):
-                x, y, w, h = button
+                table_closed = True
+            elif not finished_closed and (end := self.finished_button(observation)):
+                x, y, w, h = end
                 self.nav.inputs.click(x+w//2, y+h//2)
                 finished_closed = True
-                deadline = time.monotonic()+20
-            self.nav.inputs.pause(.2)
-        self.nav.save(observation, 'high-low-exit-unconfirmed')
-        raise NavigationError('比大小已停止，未確認安全的離開牌桌按鈕')
+            last_button = button
+            self.nav.inputs.pause(.25)
 
     def run(self, config):
         if 'high_low' in self.nav.daily_attempts.attempted_tasks():
             current = self.nav.observe()
-            if self.finished_button(current) or self.exit_dialogue(current):
+            if self.finished_button(current) or self.dialogue_button(current):
                 returned = self.leave_table()
                 evidence = self.nav.save(returned, 'high-low-returned-home')
                 return TaskResult(TaskStatus.COMPLETE, '已關閉原有比大小結算並返回樂園', evidence=evidence)
@@ -109,7 +111,8 @@ class HighLowRunner:
         if not python.is_file() or not (modules / 'high_low/auto_bot.py').is_file():
             raise ConfigurationError('比大小獨立模組執行環境尚未準備')
         current = self.nav.observe()
-        if not self.table(current) and self.dialogue_button(current) is None:
+        if (not self.table(current) and self.dialogue_button(current) is None
+                and not (current.scene == 'home' and len(self.nav.text(current, '^比大小$', (700, 300, 560, 310))) == 1)):
             self.nav.to_high_low_entry()
         attempt = None
         hwnd = self.nav.recording.hwnd
@@ -143,14 +146,22 @@ class HighLowRunner:
             credited, wins = result.get('credited'), result.get('wins')
             reason = result.get('reason')
             if (attempt is None or type(credited) is not int or credited < 0 or type(wins) is not int or wins < 0
-                    or reason not in {'cap', 'phases'} or (reason == 'phases' and config.strategy != 'aggressive')):
+                    or reason not in {'cap', 'phases', 'single'}
+                    or (reason == 'phases' and config.strategy != 'aggressive')
+                    or (reason == 'single' and (config.strategy != 'single' or wins > 1))):
                 raise NavigationError('比大小未回報有效的結算或上限證據')
             evidence = self.nav.save(self.nav.observe(), 'high-low-stopped')
-            attempt.finish(evidence=evidence)
-            message = f'比大小已確認 {wins} 次入帳，共 {credited} 枚硬幣'
-            self.progress(TaskResult(TaskStatus.RUNNING, message, wins, evidence))
+            if reason == 'single':
+                message = f'比大小已完成一局，入帳 {credited} 枚硬幣'
+            else:
+                attempt.finish(evidence=evidence)
+                message = f'比大小已確認 {wins} 次入帳，共 {credited} 枚硬幣'
+            completed = 1 if reason == 'single' else wins
+            self.progress(TaskResult(TaskStatus.RUNNING, message, completed, evidence))
             self.leave_table()
-            return TaskResult(TaskStatus.COMPLETE, message, wins, evidence)
+            if reason == 'single':
+                attempt.finish_hand(evidence=evidence)
+            return TaskResult(TaskStatus.COMPLETE, message, completed, evidence)
         except Exception as error:
             if attempt is not None and attempt.record['state'] == 'pending':
                 attempt.finish(error=error)

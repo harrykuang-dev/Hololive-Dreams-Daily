@@ -153,10 +153,14 @@ def main():
                 return JumpRopeBot(replace(options, auto_start=False), detector=detector,
                     focus_recovery=focus, diagnostic_session=session.diagnostics,
                     diagnostic_round=1, stop_requested=lambda: cancelled() or upstream_stop(), **kwargs)
+            def report_jump(kind, value):
+                if kind == 'round_done':
+                    number, reason, taps = value
+                    value = {'round': number, 'stop_reason': reason, 'tap_count': taps}
+                print(json.dumps({'event': kind, 'value': value}, default=str), flush=True)
             session = BatchSession(SessionConfig(rounds=config.rounds, stop_hotkey=stop_key,
                 diagnostics=True, score_limit=config.score_limit),
-                bot_factory=make_bot, base=args.status.parent / 'diagnostics',
-                notify=lambda kind, value: print(json.dumps({'event': kind, 'value': value}, default=str), flush=True))
+                bot_factory=make_bot, base=args.status.parent / 'diagnostics', notify=report_jump)
             stop_hooks.append(session.stop)
             if stopped.is_set(): session.stop()
             session.run()
@@ -169,8 +173,10 @@ def main():
                 return 2
             if session.completed_rounds != config.rounds:
                 raise RuntimeError('Round target was not reached')
+            archive = session.diagnostics.archive if session.diagnostics else None
             publish('complete', completed=session.completed_rounds,
-                    diagnostic_directory=str(session.directory))
+                    diagnostic_directory=str(args.status.parent / 'diagnostics'),
+                    diagnostic_archive=str(archive) if archive else None)
         elif config.task == 'cooking':
             if config.rounds != 1:
                 raise ValueError('Cooking worker requires one separately authorized round')
@@ -224,9 +230,9 @@ def main():
                 if not result.get('natural_end') or reading.get('verified') is not True:
                     raise RuntimeError('Cooking did not confirm natural completion and result numbers')
             finally:
-                store.finish()
+                archive = store.finish()
             publish('complete', completed=1, result=reading,
-                    diagnostic_directory=str(directory))
+                    diagnostic_directory=str(directory), diagnostic_archive=str(archive) if archive else None)
         else:
             import ctypes
             from ctypes import wintypes

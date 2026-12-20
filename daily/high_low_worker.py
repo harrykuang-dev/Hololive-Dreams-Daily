@@ -7,7 +7,15 @@ DAILY_COIN_CAP = 20_000
 
 def play(bot, strategy, *, cancelled, publish, verify_window):
     """Use the pinned module's settlement and strategy completion rules."""
-    mode = {'conservative': 'legacy', 'aggressive': 'phased'}[strategy]
+    class HandComplete(Exception):
+        pass
+
+    mode = {'conservative': 'legacy', 'aggressive': 'phased', 'single': 'legacy'}[strategy]
+    single = strategy == 'single'
+    settled = False
+    betting = False
+    guessing = False
+    wagered = False
     baseline = None
     coins = 0
     credited = wins = 0
@@ -16,24 +24,45 @@ def play(bot, strategy, *, cancelled, publish, verify_window):
     original_click = bot.safe_click
 
     def guarded_click(*args):
-        nonlocal click_error
+        nonlocal click_error, wagered
         try:
+            if single and betting and wagered:
+                raise RuntimeError('High & Low refused a second wager')
             if cancelled():
                 raise InterruptedError('High & Low cancelled')
             verify_window()
-            return original_click(*args)
+            if guessing:
+                x, y, left, top = args
+                if not (1540 <= x <= 1610 and (465 <= y <= 505 or 613 <= y <= 654)):
+                    raise RuntimeError('High & Low choice outside verified buttons')
+                args = (x + 100, y, left, top)
+            posted = original_click(*args)
+            if single and betting and posted:
+                wagered = True
+            return posted
         except Exception as error:
             click_error = error
             bot.bot_running = False
             raise
 
     def notify(kind, values):
-        nonlocal baseline, coins, credited, wins, reason
+        nonlocal baseline, coins, credited, wins, reason, settled, betting, guessing
         if cancelled():
             bot.bot_running = False
             raise InterruptedError('High & Low cancelled')
         if kind == 'daily_reset':
             raise RuntimeError('High & Low game day changed during play')
+        if kind == 'state':
+            guessing = values.get('state') == 'HIGH_LOW'
+        if single and kind == 'state':
+            betting = values.get('state') == 'START_BET'
+            if betting and settled:
+                reason = 'single'
+                raise HandComplete
+        if single and kind in ('credit', 'failed'):
+            if not wagered or settled:
+                raise RuntimeError('Unexpected High & Low settlement')
+            settled = True
         if kind == 'stats':
             coins = values.get('coins')
             if type(coins) is not int or coins < 0:
@@ -62,6 +91,8 @@ def play(bot, strategy, *, cancelled, publish, verify_window):
         bot.safe_click = guarded_click
         bot.bot_running = True
         bot.auto_play_loop(mode=mode, notify=notify)
+    except HandComplete:
+        pass
     finally:
         bot.bot_running = False
         bot.safe_click = original_click

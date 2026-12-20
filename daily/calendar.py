@@ -42,6 +42,14 @@ class DailyAttempt:
                    'evidence': evidence, 'error': str(error) if error else None}
         self.replace(updated)
 
+    def finish_hand(self, *, evidence):
+        if self.record['task'] != 'high_low' or self.record['state'] != 'pending':
+            raise ValueError('Invalid High & Low reservation')
+        key = 'high_low_hand_' + uuid.uuid4().hex
+        self.replace({**self.record, 'task': key, 'state': 'complete', 'evidence': evidence,
+                      'finished_at': datetime.now(timezone.utc).isoformat(), 'error': None})
+        self.path = self.path.rename(self.path.with_name(key + '.json'))
+
     def replace(self, updated):
         temporary = self.path.with_suffix(f'.{uuid.uuid4().hex}.pending')
         with temporary.open('w', encoding='utf-8') as stream:

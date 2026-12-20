@@ -161,3 +161,16 @@ def test_jump_event_completion_accepts_only_observed_final_destinations(tmp_path
     runner.nav.wait_for = lambda scenes, **kwargs: scene if scene in scenes else pytest.fail('wrong destination')
     assert runner.finish_event() == scene
     assert not events
+
+
+@pytest.mark.parametrize('visible', [set(), {'下'}, {'步'}, {'下', '步'}])
+def test_jump_event_cursor_over_middle_character_requires_both_neighbors(visible):
+    def text(frame, pattern, roi, *, only_rec=False):
+        if roi == (650, 220, 550, 400):
+            return [SimpleNamespace(text=value) for value in ('未持有活動加成指定成員', '已解鎖全部劇情')]
+        return [SimpleNamespace(text=word) for word in visible if only_rec and pattern == '^'+word+'$']
+
+    runner = JumpRunner(SimpleNamespace(text=text))
+    button = runner.event_button(SimpleNamespace(scene='jump_result'))
+    assert bool(button) == (len(visible) == 2)
+    assert runner.event_button(SimpleNamespace(scene='jump_setup')) is None

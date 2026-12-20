@@ -26,7 +26,7 @@ def test_each_multiplayer_rematch_requires_fresh_watchdog_and_auto_result(monkey
 
     nav = SimpleNamespace(
         to_multi_portal=lambda: SimpleNamespace(scene='portal'),
-        observe=lambda: capture(classify=True), capture_frame=capture,
+        observe=lambda **kw: capture(classify=not kw.get("multiplayer")), capture_frame=capture,
         inputs=SimpleNamespace(pause=lambda _: None, click=lambda *_: events.append('next')),
         save=lambda frame, label: label)
     monkeypatch.setattr('daily.multiplayer.read_energy_balance', lambda *_: ResourceObservation(9, 10))
@@ -93,7 +93,7 @@ def test_each_multiplayer_rematch_requires_fresh_watchdog_and_auto_result(monkey
 
 def test_no_multiplayer_start_if_song_auto_setting_was_not_clicked():
     observation = SimpleNamespace(scene='multi_ready', captured_at=100.0)
-    nav = SimpleNamespace(observe=lambda: observation)
+    nav = SimpleNamespace(observe=lambda **kw: observation)
     guard = SimpleNamespace(check=lambda: None, observe=lambda _: None)
     runner = MultiplayerLiveRunner(nav, None)
     runner.controls.read_timer = lambda frame: 15
@@ -107,7 +107,7 @@ def test_late_ready_page_leaves_the_game_countdown_alone(auto_enabled):
     now = time.monotonic()
     frames = iter(SimpleNamespace(scene=scene, captured_at=now) for scene in ('song_select', 'multi_ready'))
     events = []
-    nav = SimpleNamespace(observe=lambda: next(frames), inputs=SimpleNamespace(pause=lambda _: None),
+    nav = SimpleNamespace(observe=lambda **kw: next(frames), inputs=SimpleNamespace(pause=lambda _: None),
                           recording=SimpleNamespace(mark=lambda event, **_: events.append(event)))
     guard = SimpleNamespace(check=lambda: None, observe=lambda sample: events.append(sample.scene),
                             click=lambda *_args, **_kwargs: events.append('auto_song'))

@@ -39,6 +39,35 @@ def claim_button_state(image, box):
     return 'claimable' if value >= 245 else 'empty' if value <= 230 else 'unknown'
 
 
+MISSION_TABS = {'每日': ('daily', 260), '每週': ('weekly', 340), '賽季': ('season', 430)}
+
+
+def mission_tab(image, tabs):
+    visible = set()
+    for tab in tabs:
+        label = tab.text.strip().replace('赛', '賽')
+        if label not in MISSION_TABS:
+            return None
+        page, expected_y = MISSION_TABS[label]
+        x, y, w, h = tab.box
+        if page in visible or abs(x+w/2-192) > 23 or abs(y+h/2-expected_y) > 15:
+            return None
+        visible.add(page)
+    if len(visible) < 2:
+        return None
+    selected = []
+    for page, y in MISSION_TABS.values():
+        edges = [image[y-6:y+6, x:x+18] for x in (111, 249)]
+        levels = [np.median(patch.min(axis=2)) for patch in edges]
+        if min(levels) >= 205:
+            selected.append(page)
+        elif max(levels) > 150:
+            return None
+    if len(selected) == 1 and visible | set(selected) == {page for page, _ in MISSION_TABS.values()}:
+        return selected[0]
+    return None
+
+
 class RewardsRunner:
     def __init__(self, navigator, progress=lambda result: None):
         self.nav, self.progress = navigator, progress
@@ -51,17 +80,9 @@ class RewardsRunner:
         if scene == 'holowork_get':
             return RewardView(observation, None, 'get')
         if scene == 'daily_missions':
-            labels = {item.text.strip().replace('赛', '賽') for item in self.nav.text(
-                observation, r'^(每日|每週|[賽赛]季)$', (90, 230, 200, 240))}
-            if labels == {'每日', '每週', '賽季'}:
-                selected = []
-                for name, y in (('daily', 260), ('weekly', 340), ('season', 430)):
-                    patch = observation.image[y-6:y+6, 108:123]
-                    if np.all(np.median(patch, axis=(0, 1)) >= 205):
-                        selected.append(name)
-                if len(selected) == 1:
-                    page = selected[0]
-            else:
+            tabs = self.nav.text(observation, r'^(每日|每週|[賽赛]季)$', (90, 230, 200, 240))
+            page = mission_tab(observation.image, tabs)
+            if page is None and not tabs:
                 labels = {item.text.strip() for item in self.nav.text(
                     observation, r'^(免費|豪華)$', (85, 290, 150, 260))}
                 if labels == {'免費', '豪華'}:
@@ -99,6 +120,7 @@ class RewardsRunner:
 
     def stable(self, page, *, states=('claimable', 'empty')):
         previous, since = None, None
+        deadline = time.monotonic()+25
         while True:
             view = self.read()
             key = (view.page, view.state)
@@ -109,6 +131,9 @@ class RewardsRunner:
                     return view
             else:
                 previous, since = None, None
+            if time.monotonic() >= deadline:
+                self.nav.save(view.observation, page+'-not-confirmed')
+                raise NavigationError(f'無法確認 {page} 頁籤或領取狀態，未點擊領取')
             self.nav.inputs.pause(.15)
 
     def collect(self, page):
@@ -155,7 +180,8 @@ class RewardsRunner:
         label = {'daily': '每日', 'weekly': '每週', 'season': '[賽赛]季'}[page]
         observation = self.nav.wait_for({'daily_missions'}, timeout=5)
         if self.read(observation).page != page:
-            self.nav.click_text('daily_missions', '^'+label+'$', 'daily_missions', roi=(90, 230, 200, 240))
+            self.nav.click_text('daily_missions', '^'+label+'$', 'daily_missions',
+                                roi=(90, 230, 200, 240), offset_x=50)
         self.stable(page)
 
     def run(self, *, missions_and_gifts_only=False):

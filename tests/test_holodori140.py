@@ -31,6 +31,7 @@ def test_raft_requires_one_matching_portal():
              text=lambda *a, **kw: [NS(box=(250, 480, 100, 40))],
              inputs=NS(click=lambda x, y: clicks.append((x, y))),
              vision=NS(find_all=lambda *a, **kw: []))
+    nav.choose_minigame = Navigator.choose_minigame.__get__(nav)
     with pytest.raises(EntryUnavailable):
         Navigator.open_raft_portal(nav)
     assert not clicks
@@ -99,3 +100,27 @@ def test_raft_budget_is_cumulative_and_checked_before_start(tmp_path, monkeypatc
                            lambda result: None)
     assert starts == [True]
     assert result.status == TaskStatus.SKIPPED and result.completed_rounds == 1
+
+
+@pytest.mark.parametrize('mismatch', ['missing', 'swapped', 'duplicate', 'multi', None])
+def test_raft_exit_requires_the_right_hand_exit_and_left_hand_stage(mismatch):
+    labels = [('要繼續遊玩嗎？', 640, 180), ('下一關卡', 493, 452), ('退出', 786, 418), ('遊戲', 786, 450)]
+    if mismatch == 'missing':
+        labels.pop()
+    elif mismatch == 'swapped':
+        labels[2] = ('退出', 493, 418)
+    elif mismatch == 'duplicate':
+        labels.append(labels[2])
+    elif mismatch == 'multi':
+        labels[1] = ('再玩一次', 493, 452)
+    nav = NS(text=lambda *a: [NS(text=s, box=(x-10, y-10, 20, 20)) for s, x, y in labels])
+    assert Navigator.replay_exit(nav, object()) == (('raft_continue', (786, 418)) if mismatch is None else None)
+
+
+def test_multi_replay_exit_requires_both_labels_and_the_matching_heading():
+    labels = [('要繼續遊玩嗎？', 640, 160), ('再玩一次', 493, 417), ('相同遊戲', 493, 450),
+              ('退出', 786, 418), ('遊戲', 786, 450)]
+    nav = NS(text=lambda *a: [NS(text=s, box=(x-10, y-10, 20, 20)) for s, x, y in labels])
+    assert Navigator.replay_exit(nav, object()) == ('multi_replay', (786, 418))
+    labels.pop(2)
+    assert Navigator.replay_exit(nav, object()) is None

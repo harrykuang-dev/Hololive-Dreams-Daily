@@ -10,7 +10,7 @@ import time
 import cv2
 
 from .inputs import Inputs
-from .vision import Match, Vision
+from .vision import Match, Vision, template_scores
 from .window_capture import game_in_foreground
 
 
@@ -98,9 +98,16 @@ class Navigator:
             raise SessionDisplaced(self.save(observation, 'session-displaced'))
         return observation
 
-    def observe(self, *, park_loading_only=False) -> Observation:
-        image, captured = self._screencap()
-        observation = self.interpret(image, captured_at=captured, park_loading_only=park_loading_only)
+    def observe(self, *, park_loading_only=False, multiplayer=False) -> Observation:
+        if multiplayer:
+            frame = self.capture_frame()
+            scene = self.vision.scene(frame.image)
+            if scene in (None, 'song_select') and self.multiplayer_ready_controls(frame):
+                scene = 'multi_ready'
+            observation = Observation(frame.image, scene, frame.captured_at)
+        else:
+            image, captured = self._screencap()
+            observation = self.interpret(image, captured_at=captured, park_loading_only=park_loading_only)
         if self.recording:
             self.recording.mark('observation', scene=observation.scene)
         if observation.scene == 'session_displaced':
@@ -129,6 +136,9 @@ class Navigator:
                 scene = 'park_map'
         if scene in (None, 'home') and self.vision.match(frame, 'notification_header_en'):
             return Observation(frame, 'notifications', captured)
+        if scene in (None, 'home') and (self.vision.match(frame, 'park_dialogue_next')
+                                      or self.park_dialogue_footer(observation)):
+            return Observation(frame, 'park_dialogue', captured)
         if scene is None:
             # The park backdrop and notification badges can obscure labels.
             # The gamepad icon can stand in for its own unreadable label.
@@ -146,6 +156,20 @@ class Navigator:
                     return Observation(frame, 'session_displaced', captured)
                 if self.game_update_button(observation):
                     return Observation(frame, 'game_update', captured)
+                menu = self.text(observation, r'^(個人檔案|會員資格|持有物|其他)$', (680, 110, 530, 440))
+                menu_words = {getattr(item, 'text', '').strip() for item in menu}
+                if len(menu_words.intersection({'個人檔案', '會員資格', '持有物', '其他'})) >= 3:
+                    return Observation(frame, 'main_menu', captured)
+                heading = self.text(observation, r'^MAP$', (65, 5, 240, 95))
+                if any(getattr(item, 'text', '').strip() == 'MAP' for item in heading):
+                    area = self.text(observation, '汽水泡泡灣', (65, 5, 350, 110))
+                    scene = 'fishing_map_second' if any('汽水泡泡灣' in getattr(item, 'text', '')
+                                                       for item in area) else 'park_map'
+                    return Observation(frame, scene, captured)
+                if replay := self.replay_exit(observation):
+                    return Observation(frame, replay[0], captured)
+                if self.raft_setup_controls(observation):
+                    return Observation(frame, 'raft_setup', captured)
                 if self.fishing_failure_controls(observation):
                     return Observation(frame, 'fishing_failure', captured)
                 if self.multiplayer_ready_controls(observation):
@@ -190,24 +214,12 @@ class Navigator:
                     work = [item for item in self.text(observation, r'(?i)^holowork$', (102, 49, 173, 39),
                                                        only_rec=True)
                             if item.text.strip().casefold() == 'holowork']
-                menu = self.text(observation, r'^(個人檔案|會員資格|持有物|其他)$', (680, 110, 530, 440)) if not work else []
-                menu_words = {getattr(item, 'text', '').strip() for item in menu}
-                extra = self.text(observation, r'^(標題畫面|結束遊戲|客服諮詢)$', (150, 250, 950, 220)) if not work and len(menu_words) < 3 else []
+                extra = self.text(observation, r'^(標題畫面|結束遊戲|客服諮詢)$', (150, 250, 950, 220)) if not work else []
                 extra_words = {getattr(item, 'text', '').strip() for item in extra}
-                heading = self.text(observation, r'^MAP$', (65, 5, 240, 95)) if not work and len(menu_words) < 3 else []
                 if len(work) == 1:
                     scene = 'holowork'
-                elif len(menu_words.intersection({'個人檔案', '會員資格', '持有物', '其他'})) >= 3:
-                    scene = 'main_menu'
                 elif len(extra_words.intersection({'標題畫面', '結束遊戲', '客服諮詢'})) == 3:
                     scene = 'other_menu'
-                elif any(getattr(item, 'text', '').strip() == 'MAP' for item in heading):
-                    area = self.text(observation, '汽水泡泡灣', (65, 5, 350, 110))
-                    scene = 'fishing_map_second' if any('汽水泡泡灣' in getattr(item, 'text', '')
-                                                       for item in area) else 'park_map'
-        if scene == 'home' and (self.vision.match(frame, 'park_dialogue_next')
-                                or self.park_dialogue_footer(observation)):
-            scene = 'park_dialogue'
         return Observation(frame, scene, captured)
 
     def session_displaced_notice(self, observation):
@@ -230,6 +242,22 @@ class Navigator:
     def park_teleport_loading(frame):
         field = frame[160:580:4, 135:415:4]
         mean, deviation = cv2.meanStdDev(field)
+        if deviation.max() < 12:
+            def striped(y):
+                line = cv2.inRange(frame[y:y+1, 50:1230], (225,)*3, (255,)*3)[0]
+                changes = (line[1:] != line[:-1]).nonzero()[0]
+                return (48 <= len(changes) <= 64 and
+                        ((changes[2:] - changes[:-2] >= 39) &
+                         (changes[2:] - changes[:-2] <= 47)).mean() > .85)
+
+            if striped(50) and striped(669):
+                def white_ratio(patch):
+                    mask = cv2.inRange(patch, (225,)*3, (255,)*3)
+                    return cv2.countNonZero(mask) / mask.size
+
+                if (.06 < white_ratio(frame[160:452, 520:780]) < .45
+                        and .06 < white_ratio(frame[475:545, 540:740]) < .42):
+                    return True
         if deviation.max() < 9 and mean.max() - mean.min() >= 30:
             logo = frame[160:452, 545:970]
             white = cv2.inRange(logo, (235, 235, 235), (255, 255, 255))
@@ -431,21 +459,29 @@ class Navigator:
     def park_dialogue_footer(self, observation):
         if observation.image is None:
             return False
-        footer = observation.image[665:710, 975:1015]
-        accent = cv2.inRange(cv2.cvtColor(footer, cv2.COLOR_BGR2HSV), (0, 65, 155), (179, 255, 255))
-        centre = accent[11:37, 7:33]
-        if cv2.countNonZero(centre) < .75 * centre.size or cv2.countNonZero(accent) > .55 * accent.size:
+        frame = observation.image
+        if frame[665:712, 973:1020].shape[:2] != (47, 47):
             return False
-        keys = self.text(observation, '^E$', (975, 665, 40, 45))
-        if sum(getattr(item, 'text', '').strip() == 'E' for item in keys) == 1:
-            return True
-        # The key lettering can be washed out at the start of this page.
-        lines = self.text(observation, '.+', (200, 610, 850, 60))
-        line = re.sub(r'[\W_]+', '', ''.join(item.text for item in lines)).upper()
-        if line != 'BAUBAU哈啊好想玩個痛快':
+        arrow = cv2.inRange(frame[668:715, 1015:1067], (220,)*3, (255,)*3)
+        shapes = cv2.connectedComponentsWithStats(arrow)[2][1:]
+        tips = [(x, y, w, h) for x, y, w, h, area in shapes
+                if 6 <= x <= 14 and 9 <= y <= 32 and 21 <= w <= 29 and 11 <= h <= 18 and 155 <= area <= 255]
+        if not tips:
+            keycap = frame[665:710, 975:1015]
+            spread = keycap.max(axis=2) - keycap.min(axis=2)
+            centre = spread[11:37, 7:33]
+            if (centre > 55).mean() < .75 or (spread > 55).mean() > .55:
+                return False
+            keys = self.text(observation, '^E$', (975, 665, 40, 45))
+            return len(keys) == 1 and keys[0].text.strip() == 'E'
+        if len(tips) != 1:
             return False
-        speakers = self.text(observation, '^Mococo$', (550, 560, 170, 50))
-        return sum(item.text.strip() == 'Mococo' for item in speakers) == 1
+        x, y, w, h = tips[0]
+        tip = arrow[y:y+h, x:x+w]
+        if cv2.countNonZero(tip[:4]) < 2 * cv2.countNonZero(tip[-4:]):
+            return False
+        key = self.vision.images['park_dialogue_next'][:, :31]
+        return cv2.minMaxLoc(template_scores(frame[665:712, 973:1020], key, 'park_dialogue_next'))[1] >= .86
 
     def login_bonus_button(self, observation):
         # This observed event login page is not a generic "continue" handler.
@@ -622,15 +658,19 @@ class Navigator:
                                               {'DailyOCR': node})
         return list(detail.filtered_results) if detail and detail.hit else []
 
-    def click_text(self, source: str, text: str, destination: str, *, roi=None):
+    def click_text(self, source: str, text: str, destination: str, *, roi=None, offset_x=0):
         def find_button(frame):
             if frame.scene == source:
                 matches = self.text(frame, text, roi)
                 if len(matches) == 1:
                     return matches[0].box
+                if not matches and source == 'home' and text in ('^Live$', '^任務$'):
+                    icons = self.vision.toolbar_icons(frame.image)
+                    if len(icons) >= 2:
+                        return icons.get(text[1:-1])
 
         _, (x, y, w, h) = wait_for_frame(self, find_button, observation=self.wait_for({source}))
-        self.inputs.click(int(x+w/2), int(y+h/2))
+        self.inputs.click(int(x+w/2)+offset_x, int(y+h/2))
         return self.wait_for({destination} if isinstance(destination, str) else destination)
 
     def _probe_unknown_home_overlay(self, observation):
@@ -641,6 +681,8 @@ class Navigator:
                                                   'login_bonus_standard', 'login_reward', 'login_notice'}
                 or observation.image is None or self.park_dialogue_footer(observation)
                 or self.vision.match(observation.image, 'park_dialogue_next')):
+            return observation
+        if self.text(observation, r'^(目前分數|下一關卡|退出|要繼續遊玩嗎\s*[？?]?)$', (370, 60, 550, 430)):
             return observation
         gray = cv2.cvtColor(observation.image, cv2.COLOR_BGR2GRAY)
         x, y = 640, 697
@@ -708,6 +750,15 @@ class Navigator:
             # counting another song. This path only advances reward pages.
             from .live import SoloLiveRunner
             observation = SoloLiveRunner(self).finish_result(observation)
+        if observation.scene in {'raft_continue', 'multi_replay'}:
+            current = self.capture_frame()
+            replay = self.replay_exit(current)
+            if replay is None or replay[0] != observation.scene:
+                raise NavigationError('未確認相同結算畫面的退出選項')
+            self.inputs.click(*replay[1])
+            destinations = ({'raft_setup', 'minigame_portal', 'home'} if observation.scene == 'raft_continue'
+                            else {'multi_portal', 'live_portal', 'home'})
+            observation = self.wait_for(destinations, timeout=20)
         if observation.scene == 'jump_result':
             from .jump import JumpRunner
             observation = JumpRunner(self).finish_result()
@@ -718,6 +769,7 @@ class Navigator:
             observation = self.cancel_energy_settings()
         for _ in range(4):
             destination = {'cooking_setup': 'minigame_portal', 'jump_setup': 'minigame_portal',
+                           'raft_setup': 'minigame_portal',
                            'gifts': 'main_menu',
                            'multi_portal': 'live_portal',
                            'event_missions': 'event_home', 'event_home': 'event_list',
@@ -725,7 +777,7 @@ class Navigator:
             if destination is None:
                 break
             destinations = {destination}
-            if observation.scene in {'cooking_setup', 'jump_setup', 'gifts'}:
+            if observation.scene in {'cooking_setup', 'jump_setup', 'raft_setup', 'gifts'}:
                 # These pages can also close directly to the park.
                 destinations.add('home')
             self.inputs.click(1223, 55)
@@ -809,6 +861,9 @@ class Navigator:
                 button = self.vision.match(frame.image, 'home_games_button')
                 if button is not None:
                     return button.box
+                icons = self.vision.toolbar_icons(frame.image)
+                if len(icons) >= 2:
+                    return icons.get('遊戲')
 
         _, (x, y, w, h) = wait_for_frame(self, games_button, observation=self.wait_for({'home'}))
         self.inputs.click(int(x+w/2), int(y+h/2))
@@ -824,21 +879,50 @@ class Navigator:
             self.click_text('live_portal', '^SOLO$', 'song_select', roi=(630, 140, 250, 340))
         return self.click_text('song_select', '^決定$', 'solo_setup', roi=(1060, 575, 185, 110))
 
+    def raft_setup_controls(self, observation):
+        challenge = self.text(observation, r'(?i)CHALLENGE|^[0-9]+連勝中$', (12, 360, 185, 95))
+        if not any(re.search(r'(?i)CHALLENGE|^[0-9]+連勝中$', item.text.strip()) for item in challenge):
+            return False
+        play = self.text(observation, '^遊玩$', (980, 610, 260, 85))
+        return len(play) == 1 and play[0].text.strip() == '遊玩'
+
+    def replay_exit(self, observation):
+        pattern = r'^(要繼續遊玩嗎\s*[？?]?|退出|遊戲|下一關卡|再玩一次|相同遊戲)$'
+        lines = self.text(observation, pattern, (370, 133, 550, 347))
+        if len(lines) not in (4, 5):
+            return None
+        points = {}
+        for item in lines:
+            label = item.text.strip().rstrip('？?').strip()
+            if label in points or not re.fullmatch(pattern, label):
+                return None
+            x, y, w, h = item.box
+            points[label] = (x+w//2, y+h//2)
+        expected = {'退出': (786, 418), '遊戲': (786, 450)}
+        if '下一關卡' in points:
+            scene = 'raft_continue'
+            expected.update({'要繼續遊玩嗎': (640, 180), '下一關卡': (493, 452)})
+        else:
+            scene = 'multi_replay'
+            expected.update({'要繼續遊玩嗎': (640, 160), '再玩一次': (493, 417), '相同遊戲': (493, 450)})
+        if points.keys() == expected.keys() and all(
+                abs(points[label][0]-x) < 35 and abs(points[label][1]-y) < 16
+                for label, (x, y) in expected.items()):
+            return scene, points['退出']
+        return None
+
     def open_raft_portal(self):
         frame = self.observe()
-        if frame.scene == 'home':
+        for _ in range(2):
+            if frame.scene is not None:
+                break
+            self.inputs.pause(.2)
+            frame = self.observe()
+        if frame.scene in {'home', 'jump_setup', 'cooking_setup', 'jump_result', 'cooking_result',
+                            'song_select', 'live_portal', 'solo_setup', 'multi_portal', 'live_result', 'multi_replay'}:
             frame = self.to_minigame_portal()
-        if frame.scene != 'minigame_portal':
-            return  # The worker must independently recognize the active mode.
-        labels = self.text(frame, r'^(漂漂大亂鬥|Puka ?Puka ?Fight)$', roi=(20, 470, 1240, 100))
-        if len(labels) != 1:
-            raise EntryUnavailable('請在遊戲選單顯示漂漂大亂鬥，或先進入浮台棋')
-        x, _, width, _ = labels[0].box
-        buttons = self.vision.find_all(frame.image, 'portal_go', roi=(max(0, x+width//2-120), 570, 240, 85))
-        if len(buttons) != 1:
-            raise EntryUnavailable('未確認漂漂大亂鬥入口')
-        x, y, w, h = buttons[0].box
-        self.inputs.click(x+w//2, y+h//2)
+        if frame.scene == 'minigame_portal':
+            self.choose_minigame(frame, r'^(漂漂大亂鬥|Puka ?Puka ?Fight)$', allow_english=True)
 
     def portal_page(self, frame):
         if frame.scene != 'minigame_portal':
@@ -861,19 +945,25 @@ class Navigator:
                               'jump_rope': ('^蹦蹦大跳繩$', 'jump_setup')}[game]
         if self.observe().scene == destination:
             return self.wait_for({destination})
-        portal = self.to_minigame_portal()
+        self.choose_minigame(self.to_minigame_portal(), title)
+        return self.wait_for({destination}, timeout=15)
+
+    def choose_minigame(self, portal, title, *, allow_english=False):
         def go_button(frame):
             if frame.scene != 'minigame_portal':
                 return None
-            labels = self.text(frame, title, roi=(20, 470, 1180, 100))
+            labels = self.text(frame, title, roi=(20, 470, 1240, 100))
+            if len(labels) > 1:
+                raise EntryUnavailable('小遊戲標題不唯一，未開始遊玩')
             if len(labels) == 1:
                 x, _, width, _ = labels[0].box
                 left = max(0, x+width//2-120)
                 buttons = self.vision.find_all(frame.image, 'portal_go', roi=(left, 570, 240, 85))
-                if len(buttons) == 1:
-                    return buttons[0].box
+                if len(buttons) != 1:
+                    raise EntryUnavailable('未確認唯一的小遊戲入口')
+                return buttons[0].box
 
-        if self.vision.match(portal.image, 'portal_en'):
+        if not allow_english and self.vision.match(portal.image, 'portal_en'):
             raise EntryUnavailable('此任務需要繁體中文遊戲介面，未進行消耗操作')
         visited = []
         for _ in range(12):
@@ -896,7 +986,6 @@ class Navigator:
             raise EntryUnavailable('已達小遊戲翻頁上限，未開始遊玩')
         x, y, w, h = button
         self.inputs.click(int(x+w/2), int(y+h/2))
-        return self.wait_for({destination}, timeout=15)
 
     def open_energy_settings(self, task):
         scene = {'solo_live': 'solo_setup', 'cooking': 'cooking_setup', 'jump_rope': 'jump_setup'}[task]
