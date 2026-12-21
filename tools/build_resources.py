@@ -61,10 +61,8 @@ def generate():
                               'action': 'DoNothing', 'threshold': 0.75}}
     for task in TASKS:
         entry = 'Daily_' + task
-        config = {'task': task, 'rounds': '' if task in USER_ENTERED_ROUNDS else '1',
-                  'entry_only': False, 'multiplier': '1', 'resource_budget': ''}
         pipeline[entry] = {'recognition': 'DirectHit', 'action': 'Custom',
-                           'custom_action': 'RunDailyTask', 'custom_action_param': config,
+                           'custom_action': 'RunDailyTask', 'custom_action_param': {},
                            'focus': {'Node.Action.Starting': '$starting',
                                      'Node.Action.Succeeded': '$finished', 'Node.Action.Failed': '$failed'}}
         # custom_action_param is replaced as a whole by each Maa override.
@@ -146,11 +144,6 @@ def generate():
         if task == 'jump_rope':
             add_input('score_limit', '跳繩停止分數（可空白）', 'Jump Rope stop score (optional)',
                       default='', verify=r'^$|^[1-9][0-9]{0,2}$')
-        if task in ('solo_live', 'multi_live'):
-            add_input('team', '隊伍編號（current 為沿用）', 'Team slot (current: keep)',
-                      default='current', verify=r'^current$|^[1-9][0-9]?$')
-        if task == 'solo_live':
-            add_input('song', '歌曲（空白為沿用）', 'Song (blank: keep)', default='', verify=r'^.*$')
         if task == 'daily_routine':
             interface['task'].append(row)
             continue

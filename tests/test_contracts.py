@@ -69,8 +69,8 @@ def test_entry_only_is_never_complete(tmp_path):
     journal = Journal(tmp_path)
     config = TaskConfig.parse({'task': 'lottery', 'entry_only': True})
     journal.record(config, TaskResult(TaskStatus.ENTRY_VERIFIED, '入口已驗證', evidence='frame.png'), session='run1')
-    assert not journal.verified_complete(journal.previous('run1', 'lottery'))
+    assert journal.previous('run1', 'lottery')['result']['status'] == TaskStatus.ENTRY_VERIFIED
     journal.record(config, TaskResult(TaskStatus.SKIPPED, '當日已使用'), session='run1')
-    assert not journal.verified_complete(journal.previous('run1', 'lottery'))
+    assert journal.previous('run1', 'lottery')['result']['status'] == TaskStatus.SKIPPED
     assert journal.previous('other', 'lottery') is None
 

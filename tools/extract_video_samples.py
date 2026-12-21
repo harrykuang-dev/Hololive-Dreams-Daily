@@ -7,7 +7,6 @@ import json
 from pathlib import Path
 
 import cv2
-import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLES = [
@@ -76,26 +75,6 @@ SAMPLES = [
     ('jump_rewards', '13.51.56.03', 1584),
     ('gifts', '14.25.52.04', 6),
 ]
-
-
-def locate_client(frame):
-    # The Windows title band is wide, neutral and light. A taskbar or another
-    # application's small title does not satisfy the width and aspect checks.
-    low = frame.min(axis=2)
-    high = frame.max(axis=2)
-    mask = ((low >= 212) & (high - low <= 18)).astype(np.uint8) * 255
-    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((3, 51), np.uint8))
-    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    candidates = []
-    for contour in contours:
-        x, y, w, h = cv2.boundingRect(contour)
-        if w >= 1000 and 18 <= h <= 42 and y < frame.shape[0] // 2:
-            height = round((w - 2) * 9 / 16)
-            if y + h + height <= frame.shape[0]:
-                candidates.append((x + 1, y + h, w - 2, height))
-    if len(candidates) != 1:
-        raise ValueError(f'Ambiguous game title geometry: {candidates}')
-    return candidates[0]
 
 
 def extract(base: Path, destination: Path):

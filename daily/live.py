@@ -70,14 +70,6 @@ class LiveControls:
         cost = read_setup_cost(self.nav, observation, multiplayer=not solo)
         return LiveState(auto, balance, cost)
 
-    def read_countdown(self, observation):
-        """Preparation evidence only; never authorizes release of protection."""
-        if observation.scene != 'multi_ready':
-            raise LiveBlocked('目前不是多人 Live 難度選擇畫面')
-        state = self.read(observation)
-        return CountdownObservation('multi_ready', observation.captured_at,
-                                    state.auto.enabled, state.auto.remaining, self.read_timer(observation))
-
     def read_timer(self, observation):
         labels = self.nav.text(observation, r'^[0-9]{1,2}$', (1170, 35, 100, 60))
         timer = None
@@ -152,8 +144,6 @@ class SoloLiveRunner:
     def run(self, config, *, drain=False):
         completed, spent, pending, evidence = 0, 0, False, None
         try:
-            if config.team != 'current' or config.song or config.difficulty != 'current':
-                raise LiveBlocked('目前單人 Live 僅支援沿用歌曲、難度與隊伍設定')
             for number in range(1, config.rounds+1):
                 setup = self.nav.to_solo_setup()
                 budget = None if config.resource_budget is None else config.resource_budget-spent

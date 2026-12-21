@@ -18,10 +18,6 @@ def defaults(task):
         values['target'] = '3'
     if task == 'high_low':
         values['strategy'] = 'conservative'
-    if task in ('solo_live', 'multi_live'):
-        values['team'] = 'current'
-    if task == 'solo_live':
-        values['song'] = ''
     if task == 'jump_rope':
         values['score_limit'] = ''
     return values

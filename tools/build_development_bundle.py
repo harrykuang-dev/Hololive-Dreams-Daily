@@ -73,7 +73,9 @@ def build(gui_archive, agent_runtime, module_runtime, output):
             path = PurePosixPath(item.filename.replace('\\','/'))
             if path.is_absolute() or '..' in path.parts or ':' in item.filename or stat.S_ISLNK(item.external_attr >> 16):
                 raise ValueError('Unsafe GUI archive path')
-        archive.extractall(output)
+            if path.parts and path.parts[0] == 'plugins' and (len(path.parts) == 1 or path.name.startswith('MaaPluginDemo') or item.is_dir()):
+                continue
+            archive.extract(item, output)
     for name in git(ROOT, 'ls-files', '-z').split('\0'):
         path = PurePosixPath(name)
         if (path.parts and path.parts[0] in {'agent','daily','resource'}

@@ -45,9 +45,6 @@ class TaskConfig:
     resource_budget: int | None = None
     target: int | None = None
     score_limit: int | None = None
-    song: str = ''
-    difficulty: str = 'current'
-    team: str = 'current'
     strategy: str = 'conservative'
 
     @classmethod
@@ -72,8 +69,7 @@ class TaskConfig:
                    entry_only=entry is True or entry == 'true',
                    resource_budget=optional_number('resource_budget', minimum=0),
                    target=optional_number('target'), score_limit=optional_number('score_limit'),
-                   song=str(data.get('song', '')), difficulty=str(data.get('difficulty', 'current')),
-                   team=str(data.get('team', 'current')), strategy=strategy)
+                   strategy=strategy)
 
     def to_dict(self):
         return asdict(self)

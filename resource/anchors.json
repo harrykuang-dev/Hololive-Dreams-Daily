@@ -53,33 +53,6 @@
     },
     "sha256": "44d801961164b89b5e486fc196d7bb5b41fa7fb8f10255b3ef3aa92b540fcb25"
   },
-  "live_playing": {
-    "file": "anchors/live_playing.png",
-    "roi": [
-      984,
-      20,
-      68,
-      35
-    ],
-    "threshold": 0.9,
-    "source": {
-      "scene": "auto_playing",
-      "video": "Desktop 2026.10.31 - 13.51.56.03.mp4",
-      "seconds": 100,
-      "client": [
-        115,
-        133,
-        1484,
-        834
-      ],
-      "frame_size": [
-        1280,
-        720
-      ],
-      "sha256": "ef69a878d7a6fbaa13244477356e5d934a796ed4a67ee45d43f72deb53fad8ed"
-    },
-    "sha256": "2a8becec85cb9a114faa9766ec33a2ab78b4a347eedb05581248df903fe94447"
-  },
   "live_result": {
     "file": "anchors/live_result.png",
     "roi": [

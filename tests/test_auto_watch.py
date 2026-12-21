@@ -17,11 +17,8 @@ def scenario(tmp_path, mode, *, failed_diagnostics=False):
               'hwnd': 3003, 'game_image': r'D:\Games\hololive-Dreams.exe'}
     def write(name, value):
         (tmp_path/name).write_text(json.dumps(value), encoding='utf-8')
-    def stop():
-        events.append('stop_exact_game')
-        return True
     game = SimpleNamespace(pid=2002, image=config['game_image'],
-        emergency_stop=stop, close=lambda: events.append('release_handle'))
+        close=lambda: events.append('release_handle'))
     def factory(hwnd, **identity):
         assert hwnd == 3003
         assert identity == {'expected_pid': 2002, 'expected_image': config['game_image']}
@@ -95,8 +92,7 @@ def test_failed_diagnostics_cannot_block_handle_cleanup(tmp_path):
 
 def test_parent_loss_before_arm_does_not_close_game(tmp_path):
     events = []
-    game = SimpleNamespace(pid=2, image='game', close=lambda: events.append('close_handle'),
-                           emergency_stop=lambda: pytest.fail('Not armed; no matchmaking'))
+    game = SimpleNamespace(pid=2, image='game', close=lambda: events.append('close_handle'))
     channel = SimpleNamespace(publish=lambda *args, **kwargs: None, error=None,
                               message=lambda name: None, flag=lambda name: False)
     code = watch({'job_id': 'job', 'parent_pid': 1, 'game_pid': 2, 'game_image': 'game', 'hwnd': 3}, channel,
@@ -113,7 +109,6 @@ def test_guarded_lane_release_is_bound_to_this_start_and_cleanup_order(mode):
     config = dict(job_id=job, parent_pid=1, game_pid=2, game_image='game', hwnd=3)
     game = SimpleNamespace(pid=2, image='game', handle=object(),
         backend=SimpleNamespace(is_running=lambda _: True),
-        emergency_stop=lambda: events.append('stop_game') or True,
         close=lambda: events.append('close_game_handle'))
 
     def click(purpose, sequence, x, y):

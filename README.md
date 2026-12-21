@@ -42,7 +42,7 @@ Cooking, solo Live and multiplayer Live each require a user-entered round count.
 
 Record the game window while validating changed code in the live game. For routine runs, set `"video": false` in local `config/recording.json` to retain timestamped action logs and result evidence without encoding video. Set `"video": true` for recorded validation. Video remains enabled when the setting is absent. A capture failure in recorded mode stops further actions and releases held keys. Video and logs stay local. Once-daily full tests use fresh attempts from 04:01 UTC+8 after the 04:00 game-day reset. If the local test restriction is enabled and the routine starts during that minute, it waits before sending any game input.
 
-Recorded recovery checks have verified the date-change notice, Halloween and standard login bonuses, received-reward pages and the November membership announcement. Each recognized page is confirmed once before waiting for its next state. These checks used separate recovery runs; an uninterrupted reset sequence remains pending. Other announcement layouts stop for validation.
+Recorded recovery checks have verified the date-change notice, standard login bonuses, and received-reward pages. Each recognized page is confirmed once before waiting for its next state. Expired Halloween and November membership popup handlers were removed; other announcement layouts stop for validation.
 
 The game must already be open. Its Login and TAP TO START title steps have passed separate recorded checks; TAP TO START has led through park navigation to a complete Auto Live run. An uninterrupted run through both title steps remains pending.
 
@@ -74,7 +74,7 @@ Reward collection checks daily, weekly and season missions, the pass, achievemen
 
 An optional local `config/game-window.json` stores the game window placement. Set `left` and `top` to the outer window origin and `width` and `height` to the client size, all in physical pixels. Each task checks the placement before gameplay. An invalid or unreachable placement stops the task before input.
 
-Development and test copies can share daily-attempt records by setting the same absolute `attempt_directory` in their local `config/recording.json`. Preserve and merge existing records before enabling this setting. `tools/stage_dev.py` uses a shared ledger for copies under the same working directory. Without the setting, the original per-application data directory remains in use; records are not moved automatically.
+Development and test copies can share daily-attempt records by setting the same absolute `attempt_directory` in their local `config/recording.json`. Preserve and merge existing records before enabling this setting. Without the setting, the original per-application data directory remains in use; records are not moved automatically.
 
 ## Development
 

@@ -182,14 +182,10 @@ class Navigator:
                     return Observation(frame, 'expired_conversion', captured)
                 if self.date_change_button(observation):
                     return Observation(frame, 'date_changed', captured)
-                if self.login_bonus_button(observation):
-                    return Observation(frame, 'login_bonus', captured)
                 if self.standard_login_bonus_button(observation):
                     return Observation(frame, 'login_bonus_standard', captured)
                 if self.login_reward_button(observation):
                     return Observation(frame, 'login_reward', captured)
-                if self.login_notice_button(observation):
-                    return Observation(frame, 'login_notice', captured)
                 if self.live_rank_up_button(observation):
                     return Observation(frame, 'live_rank_up', captured)
                 if self.live_achievement_button(observation):
@@ -326,7 +322,6 @@ class Navigator:
         bonus_clicks = 0
         login_flow = False
         reward_closed = False
-        notice_closed = False
         achievement_closed = False
         game_entered = set()
         update_confirmed = False
@@ -334,13 +329,11 @@ class Navigator:
             observation = self.observe()
             recovery = None
             bonus_key = None
-            if observation.scene in {'login_bonus', 'login_bonus_standard', 'login_reward', 'expired_conversion'}:
+            if observation.scene in {'login_bonus_standard', 'login_reward', 'expired_conversion'}:
                 bonus_key = self.login_page_key(observation)
             if 'home' in scenes:
                 if observation.scene == 'date_changed' and not date_acknowledged:
                     recovery = self.date_change_button
-                elif observation.scene == 'login_bonus' and bonus_key not in bonus_acknowledged:
-                    recovery = self.login_bonus_button
                 elif observation.scene == 'login_bonus_standard' and bonus_key not in bonus_acknowledged:
                     recovery = self.standard_login_bonus_button
                 elif observation.scene == 'login_reward' and bonus_key not in bonus_acknowledged:
@@ -357,8 +350,6 @@ class Navigator:
                         recovery = self.login_continuation_button
                 elif observation.scene == 'holowork_get' and not reward_closed:
                     recovery = self.received_reward_button
-                elif observation.scene == 'login_notice' and not notice_closed:
-                    recovery = self.login_notice_button
                 elif observation.scene == 'live_achievement' and not achievement_closed:
                     recovery = self.live_achievement_button
                 elif observation.scene == 'game_title' and observation.scene not in game_entered:
@@ -381,8 +372,6 @@ class Navigator:
                     reward_closed = False
                 elif observation.scene == 'holowork_get':
                     reward_closed = True
-                elif observation.scene == 'login_notice':
-                    notice_closed = True
                 elif observation.scene == 'live_achievement':
                     achievement_closed = True
                     reward_closed = False
@@ -483,16 +472,6 @@ class Navigator:
         key = self.vision.images['park_dialogue_next'][:, :31]
         return cv2.minMaxLoc(template_scores(frame[665:712, 973:1020], key, 'park_dialogue_next'))[1] >= .86
 
-    def login_bonus_button(self, observation):
-        # This observed event login page is not a generic "continue" handler.
-        titles = [item for item in self.text(observation, '^萬聖節$', (450, 140, 390, 160))
-                  if getattr(item, 'text', '').strip() == '萬聖節']
-        if len(titles) != 1:
-            return None
-        hints = [item for item in self.text(observation, '^點擊繼續$', (560, 625, 180, 50), only_rec=True)
-                 if getattr(item, 'text', '').strip() == '點擊繼續']
-        return tuple(hints[0].box) if len(hints) == 1 else None
-
     def login_page_key(self, observation):
         # Page text distinguishes consecutive rewards of the same layout;
         # animated illustrations must not re-arm an unchanged reward page.
@@ -555,20 +534,6 @@ class Navigator:
         hints = [item for item in self.text(observation, '^點擊繼續$', (800, 580, 200, 55))
                  if getattr(item, 'text', '').strip() == '點擊繼續']
         return tuple(hints[0].box) if len(hints) == 1 else None
-
-    def login_notice_button(self, observation):
-        # Only the recorded November membership announcement has this layout.
-        # Close its top-right X; never enter the advertised pass or membership.
-        required = (
-            (r'^會員資格[/／]會員$', (200, 90, 460, 150), False),
-            ('^豪華任務通行證$', (620, 120, 460, 120), False),
-            (r'^2026年11月更新[!！]$', (320, 495, 640, 130), True))
-        for expected, roi, only_rec in required:
-            matches = [item for item in self.text(observation, expected, roi, only_rec=only_rec)
-                       if re.fullmatch(expected, getattr(item, 'text', '').strip())]
-            if len(matches) != 1:
-                return None
-        return (1060, 85, 60, 60)
 
     def live_rank_up_button(self, observation):
         for pattern, roi in (
@@ -677,8 +642,8 @@ class Navigator:
         """One blank-area click, only while recovering the park or login."""
         if (self._unknown_recovery_used or observation.scene is not None
                 or self._last_known_scene not in {None, 'home', 'game_title', 'game_title_ready',
-                                                  'date_changed', 'login_bonus',
-                                                  'login_bonus_standard', 'login_reward', 'login_notice'}
+                                                  'date_changed',
+                                                  'login_bonus_standard', 'login_reward'}
                 or observation.image is None or self.park_dialogue_footer(observation)
                 or self.vision.match(observation.image, 'park_dialogue_next')):
             return observation
@@ -725,8 +690,7 @@ class Navigator:
             observation, _ = wait_for_frame(self, lambda frame: frame.scene, observation=observation)
         if observation.scene in {'game_title', 'game_title_ready', 'game_title_loading', 'game_update'}:
             return self.wait_for({'home'})
-        if observation.scene in {'date_changed', 'login_bonus', 'login_bonus_standard', 'login_reward', 'expired_conversion',
-                                 'login_notice'}:
+        if observation.scene in {'date_changed', 'login_bonus_standard', 'login_reward', 'expired_conversion'}:
             return self.wait_for({'home'})
         if observation.scene in {'live_achievement', 'live_rank_up'}:
             from .live import SoloLiveRunner

@@ -58,8 +58,8 @@ class MultiplayerLiveRunner:
         completed, pending, evidence = 0, False, None
         budget = config.resource_budget
         try:
-            if config.entry_only or config.team != 'current' or config.difficulty != 'current' or config.song not in ('', 'auto'):
-                raise LiveBlocked('多人 Live 使用遊戲自動設定選曲，並沿用目前的難度和隊伍')
+            if config.entry_only:
+                raise LiveBlocked('入口驗證模式不會開始多人 Live')
             self.nav.to_multi_portal()
             for number in range(1, config.rounds + 1):
                 replay = number > 1

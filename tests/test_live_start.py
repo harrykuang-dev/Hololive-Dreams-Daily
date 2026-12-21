@@ -164,9 +164,8 @@ def test_countdown_uses_only_unique_confined_numeric_timer_without_authorizing_s
         rois.append(roi)
         return [SimpleNamespace(text=value) for value in labels]
     control.nav.text = text
-    result = control.read_countdown(SimpleNamespace(scene='multi_ready', captured_at=100))
-    assert result.remaining_seconds == timer and result.captured_at == 100
-    assert result.auto_enabled and not result.start_authorized
+    result = control.read_timer(SimpleNamespace(scene='multi_ready', captured_at=100))
+    assert result == timer
     assert rois == [(1170, 35, 100, 60)]
 
 

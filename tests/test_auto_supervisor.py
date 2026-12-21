@@ -18,7 +18,6 @@ def harness(tmp_path, mode='normal'):
     backend = SimpleNamespace(pid_for_window=lambda hwnd: 99, is_running=lambda handle: True)
     game = SimpleNamespace(pid=99, image=r'D:\Games\hololive-Dreams.exe',
         handle='game-handle', backend=backend,
-        emergency_stop=lambda: events.append('stop_game') or True,
         close=lambda: events.append('release_game_handle'))
     class Process:
         pid = 1234

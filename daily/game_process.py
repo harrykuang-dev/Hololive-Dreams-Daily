@@ -99,7 +99,7 @@ class GameProcess:
         if self.pid == os.getpid() or (expected_pid is not None and self.pid != expected_pid):
             raise GameProcessError('Game process identity changed')
         try:
-            self.handle = self.backend.open_process(self.pid)
+            self.handle = self.backend.open_signal_process(self.pid)
             self.image = self.backend.image_path(self.handle)
             if PureWindowsPath(self.image).name.casefold() != 'hololive-dreams.exe':
                 raise GameProcessError('The supervised window is not hololive-Dreams')
@@ -113,27 +113,6 @@ class GameProcess:
         except Exception:
             self.close()
             raise
-
-    def emergency_stop(self):
-        with self._lock:
-            return self._emergency_stop()
-
-    def _emergency_stop(self):
-        if self.handle is None:
-            raise GameProcessError('Game supervision handle is closed')
-        if not self.backend.is_running(self.handle):
-            return False
-        # Use the retained process handle, never look up a name or reuse a PID.
-        try:
-            self.backend.terminate(self.handle)
-        except GameProcessError:
-            # The game can exit naturally between the liveness query and
-            # TerminateProcess. Confirm that outcome using the SAME handle.
-            if not self.backend.is_running(self.handle):
-                return False
-            raise
-        self.backend.wait_closed(self.handle)
-        return True
 
     def close(self):
         with self._lock:

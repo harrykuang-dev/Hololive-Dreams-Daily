@@ -133,7 +133,7 @@ class RunDailyTask(CustomAction):
             ledger = DailyAttempts.from_runtime(ROOT, data, recording)
             stopping = lambda: context.tasker.stopping
             if (config.task == 'daily_routine'
-                    or not config.entry_only and config.task in {'holowork', 'park_gifts', 'lottery', 'high_low'}):
+                    or not config.entry_only and config.task in {'holowork', 'park_gifts', 'high_low'}):
                 wait_for_daily_window(ledger, stopping)
             placement = WindowPlacement.load(ROOT)
             if placement is not None:
@@ -218,8 +218,6 @@ class RunDailyTask(CustomAction):
             return HighLowRunner(navigator, ROOT, data, progress).run(config)
         if config.task == 'park_gifts':
             return self.run_park(navigator, config, progress)
-        if config.task == 'lottery':
-            return ParkRunner(navigator, progress).run(config)
         if config.task == 'connect':
             observation, _ = wait_for_frame(navigator, lambda frame: frame.scene)
             evidence = navigator.save(observation, 'connected')
@@ -236,10 +234,7 @@ class RunDailyTask(CustomAction):
                   'cooking': lambda: navigator.to_minigame_setup('cooking'),
                   'jump_rope': lambda: navigator.to_minigame_setup('jump_rope'),
                   'rewards': navigator.to_daily_missions}
-        route = routes.get(config.task)
-        if route is None:
-            raise NavigationError('此任務導航仍在開發中，尚未啟用消耗操作')
-        observation = route()
+        observation = routes[config.task]()
         evidence = navigator.save(observation, config.task + '-entry')
         if config.entry_only:
             actual_entry = config.task in ('fishing', 'rewards', 'cooking', 'jump_rope', 'solo_live', 'holowork', 'high_low')
@@ -261,7 +256,7 @@ class RunDailyTask(CustomAction):
         if config.task == 'cooking':
             data = Path(os.environ.get('PI_USER_DATA_DIR', ROOT / 'userdata')) / 'daily'
             return CookingRunner(navigator, ROOT, data, progress).run(config)
-        raise NavigationError('已到達導航入口；完整任務執行尚未啟用')
+        raise ConfigurationError('未知任務')
 
     def run_holowork(self, navigator, progress):
         ledger = navigator.daily_attempts

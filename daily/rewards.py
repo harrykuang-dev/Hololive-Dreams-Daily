@@ -87,15 +87,6 @@ class RewardsRunner:
                     observation, r'^(免費|豪華)$', (85, 290, 150, 260))}
                 if labels == {'免費', '豪華'}:
                     page = 'pass'
-        elif scene == 'event_missions':
-            selected = []
-            for name, x in (('event_daily', 430), ('event_free', 850)):
-                underline = observation.image[170:177, x:x+320]
-                hsv = cv2.cvtColor(underline, cv2.COLOR_BGR2HSV)
-                if np.mean((hsv[:, :, 1] >= 65) & (hsv[:, :, 2] >= 170)) >= .25:
-                    selected.append(name)
-            if len(selected) == 1:
-                page = selected[0]
         elif scene in ('achievements', 'gifts'):
             page = scene
         if page is None:
@@ -109,10 +100,6 @@ class RewardsRunner:
         if not items and page == 'achievements':
             items = self.nav.text(observation, expected, (1055, 615, 120, 45), only_rec=True)
         if len(items) != 1:
-            if not items and page in ('event_daily', 'event_free'):
-                statuses = self.nav.text(observation, r'^(達成|[→➜]?\s*GO|[√✔]?\s*[領领]取)$', (1030, 210, 200, 370))
-                if statuses and not any('取' in item.text for item in statuses):
-                    return RewardView(observation, page, 'empty')
             return RewardView(observation, page, 'unknown')
         button = tuple(items[0].box)
         state = claim_button_state(observation.image, button)

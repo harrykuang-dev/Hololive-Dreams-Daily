@@ -102,8 +102,6 @@
         "solo_live_rounds",
         "solo_live_multiplier",
         "solo_live_resource_budget",
-        "solo_live_team",
-        "solo_live_song",
         "solo_live_entry_only"
       ]
     },
@@ -139,7 +137,6 @@
         "multi_live_rounds",
         "multi_live_multiplier",
         "multi_live_resource_budget",
-        "multi_live_team",
         "multi_live_entry_only"
       ],
       "description": "$task_multi_live_description"
@@ -448,48 +445,6 @@
       },
       "description": "$resource_budget_help"
     },
-    "solo_live_team": {
-      "type": "input",
-      "label": "$solo_live_team",
-      "inputs": [
-        {
-          "name": "team",
-          "label": "$solo_live_team",
-          "pipeline_type": "string",
-          "verify": "^current$|^[1-9][0-9]?$",
-          "pattern_msg": "$invalid_team",
-          "default": "current"
-        }
-      ],
-      "pipeline_override": {
-        "DailyConfig_solo_live_team": {
-          "custom_action_param": {
-            "team": "{team}"
-          }
-        }
-      }
-    },
-    "solo_live_song": {
-      "type": "input",
-      "label": "$solo_live_song",
-      "inputs": [
-        {
-          "name": "song",
-          "label": "$solo_live_song",
-          "pipeline_type": "string",
-          "verify": "^.*$",
-          "pattern_msg": "$invalid_song",
-          "default": ""
-        }
-      ],
-      "pipeline_override": {
-        "DailyConfig_solo_live_song": {
-          "custom_action_param": {
-            "song": "{song}"
-          }
-        }
-      }
-    },
     "solo_live_entry_only": {
       "type": "switch",
       "label": "$entry_only",
@@ -764,27 +719,6 @@
         }
       },
       "description": "$resource_budget_help"
-    },
-    "multi_live_team": {
-      "type": "input",
-      "label": "$multi_live_team",
-      "inputs": [
-        {
-          "name": "team",
-          "label": "$multi_live_team",
-          "pipeline_type": "string",
-          "verify": "^current$|^[1-9][0-9]?$",
-          "pattern_msg": "$invalid_team",
-          "default": "current"
-        }
-      ],
-      "pipeline_override": {
-        "DailyConfig_multi_live_team": {
-          "custom_action_param": {
-            "team": "{team}"
-          }
-        }
-      }
     },
     "multi_live_entry_only": {
       "type": "switch",

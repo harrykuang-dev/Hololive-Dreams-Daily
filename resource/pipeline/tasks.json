@@ -11,13 +11,7 @@
     "recognition": "DirectHit",
     "action": "Custom",
     "custom_action": "RunDailyTask",
-    "custom_action_param": {
-      "task": "connect",
-      "rounds": "1",
-      "entry_only": false,
-      "multiplier": "1",
-      "resource_budget": ""
-    },
+    "custom_action_param": {},
     "focus": {
       "Node.Action.Starting": "$starting",
       "Node.Action.Succeeded": "$finished",
@@ -36,13 +30,7 @@
     "recognition": "DirectHit",
     "action": "Custom",
     "custom_action": "RunDailyTask",
-    "custom_action_param": {
-      "task": "daily_routine",
-      "rounds": "1",
-      "entry_only": false,
-      "multiplier": "1",
-      "resource_budget": ""
-    },
+    "custom_action_param": {},
     "focus": {
       "Node.Action.Starting": "$starting",
       "Node.Action.Succeeded": "$finished",
@@ -61,13 +49,7 @@
     "recognition": "DirectHit",
     "action": "Custom",
     "custom_action": "RunDailyTask",
-    "custom_action_param": {
-      "task": "holowork",
-      "rounds": "1",
-      "entry_only": false,
-      "multiplier": "1",
-      "resource_budget": ""
-    },
+    "custom_action_param": {},
     "focus": {
       "Node.Action.Starting": "$starting",
       "Node.Action.Succeeded": "$finished",
@@ -86,13 +68,7 @@
     "recognition": "DirectHit",
     "action": "Custom",
     "custom_action": "RunDailyTask",
-    "custom_action_param": {
-      "task": "park_gifts",
-      "rounds": "1",
-      "entry_only": false,
-      "multiplier": "1",
-      "resource_budget": ""
-    },
+    "custom_action_param": {},
     "focus": {
       "Node.Action.Starting": "$starting",
       "Node.Action.Succeeded": "$finished",
@@ -111,13 +87,7 @@
     "recognition": "DirectHit",
     "action": "Custom",
     "custom_action": "RunDailyTask",
-    "custom_action_param": {
-      "task": "cooking",
-      "rounds": "",
-      "entry_only": false,
-      "multiplier": "1",
-      "resource_budget": ""
-    },
+    "custom_action_param": {},
     "focus": {
       "Node.Action.Starting": "$starting",
       "Node.Action.Succeeded": "$finished",
@@ -160,13 +130,7 @@
     "recognition": "DirectHit",
     "action": "Custom",
     "custom_action": "RunDailyTask",
-    "custom_action_param": {
-      "task": "solo_live",
-      "rounds": "",
-      "entry_only": false,
-      "multiplier": "1",
-      "resource_budget": ""
-    },
+    "custom_action_param": {},
     "focus": {
       "Node.Action.Starting": "$starting",
       "Node.Action.Succeeded": "$finished",
@@ -205,33 +169,11 @@
       "resource_budget": ""
     }
   },
-  "DailyConfig_solo_live_team": {
-    "recognition": "DirectHit",
-    "action": "Custom",
-    "custom_action": "RunDailyTask",
-    "custom_action_param": {
-      "team": "current"
-    }
-  },
-  "DailyConfig_solo_live_song": {
-    "recognition": "DirectHit",
-    "action": "Custom",
-    "custom_action": "RunDailyTask",
-    "custom_action_param": {
-      "song": ""
-    }
-  },
   "Daily_high_low": {
     "recognition": "DirectHit",
     "action": "Custom",
     "custom_action": "RunDailyTask",
-    "custom_action_param": {
-      "task": "high_low",
-      "rounds": "1",
-      "entry_only": false,
-      "multiplier": "1",
-      "resource_budget": ""
-    },
+    "custom_action_param": {},
     "focus": {
       "Node.Action.Starting": "$starting",
       "Node.Action.Succeeded": "$finished",
@@ -258,13 +200,7 @@
     "recognition": "DirectHit",
     "action": "Custom",
     "custom_action": "RunDailyTask",
-    "custom_action_param": {
-      "task": "jump_rope",
-      "rounds": "1",
-      "entry_only": false,
-      "multiplier": "1",
-      "resource_budget": ""
-    },
+    "custom_action_param": {},
     "focus": {
       "Node.Action.Starting": "$starting",
       "Node.Action.Succeeded": "$finished",
@@ -315,13 +251,7 @@
     "recognition": "DirectHit",
     "action": "Custom",
     "custom_action": "RunDailyTask",
-    "custom_action_param": {
-      "task": "multi_live",
-      "rounds": "",
-      "entry_only": false,
-      "multiplier": "1",
-      "resource_budget": ""
-    },
+    "custom_action_param": {},
     "focus": {
       "Node.Action.Starting": "$starting",
       "Node.Action.Succeeded": "$finished",
@@ -360,25 +290,11 @@
       "resource_budget": ""
     }
   },
-  "DailyConfig_multi_live_team": {
-    "recognition": "DirectHit",
-    "action": "Custom",
-    "custom_action": "RunDailyTask",
-    "custom_action_param": {
-      "team": "current"
-    }
-  },
   "Daily_fishing": {
     "recognition": "DirectHit",
     "action": "Custom",
     "custom_action": "RunDailyTask",
-    "custom_action_param": {
-      "task": "fishing",
-      "rounds": "1",
-      "entry_only": false,
-      "multiplier": "1",
-      "resource_budget": ""
-    },
+    "custom_action_param": {},
     "focus": {
       "Node.Action.Starting": "$starting",
       "Node.Action.Succeeded": "$finished",
@@ -405,13 +321,7 @@
     "recognition": "DirectHit",
     "action": "Custom",
     "custom_action": "RunDailyTask",
-    "custom_action_param": {
-      "task": "puka_puka",
-      "rounds": "1",
-      "entry_only": false,
-      "multiplier": "1",
-      "resource_budget": ""
-    },
+    "custom_action_param": {},
     "focus": {
       "Node.Action.Starting": "$starting",
       "Node.Action.Succeeded": "$finished",
@@ -446,13 +356,7 @@
     "recognition": "DirectHit",
     "action": "Custom",
     "custom_action": "RunDailyTask",
-    "custom_action_param": {
-      "task": "rewards",
-      "rounds": "1",
-      "entry_only": false,
-      "multiplier": "1",
-      "resource_budget": ""
-    },
+    "custom_action_param": {},
     "focus": {
       "Node.Action.Starting": "$starting",
       "Node.Action.Succeeded": "$finished",

@@ -10,7 +10,6 @@ ROOT = Path(__file__).resolve().parents[1]
 ANCHORS = {
     'home': [800, 24, 185, 85],
     'live_portal': [12, 8, 230, 75],
-    'live_playing': [984, 20, 68, 35],
     'live_result': [12, 8, 230, 75],
     'solo_setup': [1020, 100, 200, 60],
     'multi_ready': [585, 12, 190, 45],
@@ -69,7 +68,7 @@ def build(samples: Path):
     provenance = {record['scene']: record for record in records}
     for name, (scene, roi) in {
         **{scene: (scene, roi) for scene, roi in ANCHORS.items()}, **AUTO}.items():
-        scene = {'energy_settings': 'cooking_energy', 'live_playing': 'auto_playing'}.get(scene, scene)
+        scene = {'energy_settings': 'cooking_energy'}.get(scene, scene)
         source = cv2.imread(str(samples / f'{scene}.png'))
         if source is None or source.shape[:2] != (720, 1280):
             raise ValueError(f'Invalid calibrated sample: {scene}')

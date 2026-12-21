@@ -246,7 +246,7 @@ def test_date_recovery_requires_exact_notice_and_unique_ok(labels, button_count,
     assert (navigator.date_change_button(None) is not None) == accepted
 
 
-@pytest.mark.parametrize('scene', ['date_changed', 'login_bonus', 'login_bonus_standard', 'login_reward', 'expired_conversion', 'holowork_get', 'login_notice', 'game_title', 'game_title_ready', 'game_update'])
+@pytest.mark.parametrize('scene', ['date_changed', 'login_bonus_standard', 'login_reward', 'expired_conversion', 'holowork_get', 'game_title', 'game_title_ready', 'game_update'])
 def test_unchanged_recovery_notice_is_acknowledged_once_then_times_out(monkeypatch, scene):
     navigator = Navigator.__new__(Navigator)
     now, clicks = [0.], []
@@ -257,12 +257,10 @@ def test_unchanged_recovery_notice_is_acknowledged_once_then_times_out(monkeypat
     monkeypatch.setattr(navigation.time, 'sleep', lambda seconds: None)
     navigator.observe = lambda: Observation(None, scene, 0)
     navigator.date_change_button = lambda observation: (1100, 649, 33, 16)
-    navigator.login_bonus_button = navigator.date_change_button
     navigator.received_reward_button = navigator.date_change_button
     navigator.standard_login_bonus_button = navigator.date_change_button
     navigator.login_reward_button = navigator.date_change_button
     navigator.expired_conversion_button = navigator.date_change_button
-    navigator.login_notice_button = navigator.date_change_button
     navigator.game_title_button = navigator.date_change_button
     navigator.game_title_ready_button = navigator.date_change_button
     navigator.game_update_button = navigator.date_change_button
@@ -289,16 +287,6 @@ def test_content_download_requires_heading_size_and_unique_confirmation(heading,
 
     navigator.text = text
     assert (navigator.game_update_button(None) is not None) == accepted
-
-
-@pytest.mark.parametrize('title,hint,accepted', [
-    ('萬聖節', '點擊繼續', True), ('商店', '點擊繼續', False),
-    ('萬聖節', '購買', False), ('萬聖節', '', False)])
-def test_login_recovery_requires_event_title_and_exact_continue_hint(title, hint, accepted):
-    navigator = Navigator.__new__(Navigator)
-    navigator.text = lambda observation, expected, roi, **kw: [SimpleNamespace(
-        text=title if expected == '^萬聖節$' else hint, box=(560, 625, 180, 50))]
-    assert (navigator.login_bonus_button(None) is not None) == accepted
 
 
 @pytest.mark.parametrize('version,engine,buttons,accepted', [
@@ -392,19 +380,17 @@ def test_game_title_login_and_tap_start_are_distinct_once_only_steps(monkeypatch
 
 def test_reset_login_reward_chain_returns_home_without_repeated_confirmations(monkeypatch):
     navigator = Navigator.__new__(Navigator)
-    frames = iter(['date_changed', 'login_bonus', 'holowork_get',
-                   'login_bonus_standard', 'holowork_get', 'login_notice', 'home', 'home'])
+    frames = iter(['date_changed', 'holowork_get',
+                   'login_bonus_standard', 'holowork_get', 'home', 'home'])
     navigator.observe = lambda: Observation(None, next(frames), 0)
     navigator.date_change_button = lambda observation: (1100, 649, 33, 16)
-    navigator.login_bonus_button = lambda observation: (560, 625, 180, 50)
     navigator.received_reward_button = lambda observation: (540, 635, 200, 40)
     navigator.standard_login_bonus_button = lambda observation: (800, 580, 200, 55)
-    navigator.login_notice_button = lambda observation: (1060, 85, 60, 60)
     clicks = []
     navigator.inputs = SimpleNamespace(click=lambda *args: clicks.append(args))
     monkeypatch.setattr(navigation.time, 'sleep', lambda seconds: None)
     assert navigator.wait_for({'home'}, stable_for=0).scene == 'home'
-    assert clicks == [(1116, 657), (650, 650), (640, 655), (900, 607), (640, 655), (1090, 115)]
+    assert clicks == [(1116, 657), (640, 655), (900, 607), (640, 655)]
 
 
 def test_holowork_header_ocr_handles_changing_dispatch_background(tmp_path):

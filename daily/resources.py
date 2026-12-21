@@ -26,11 +26,6 @@ def parse_fraction(text):
     return ResourceObservation(*(parse_remaining(value) for value in parts))
 
 
-def parse_multiplier(text):
-    match = re.fullmatch(r'\s*[×xX]\s*([0-9]+)\s*', text or '')
-    return int(match[1]) if match else None
-
-
 def parse_consumption(text):
     match = re.fullmatch(r'\s*[×xX]\s*([0-9]+)(?:\s*[|丨｜]?\s*[×xX]\s*[0-9]+)?\s*', text or '')
     return int(match[1]) if match else None

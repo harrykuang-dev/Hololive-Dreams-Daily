@@ -57,7 +57,7 @@ class InspectRecordings(CustomAction):
                     str(roi): [getattr(item, 'text', '') for item in navigator.text(obs, '.+', roi)]
                     for roi in [(1160, 200, 115, 65), (1160, 305, 115, 65),
                                 (1160, 410, 115, 65), (20, 20, 370, 65)]}}, ensure_ascii=False))
-            expected = {'auto_playing': 'live_playing', 'cooking_energy': 'energy_settings',
+            expected = {'cooking_energy': 'energy_settings',
                         'energy_controls': 'energy_settings', 'fishing_map_initial': 'fishing_map_second',
                         'fishing_map_popup': 'fishing_map_second', 'holowork_dispatch': 'holowork',
                         'holowork_summary': 'holowork', 'holowork_assignment_empty': 'holowork',
@@ -150,11 +150,6 @@ class InspectRecordings(CustomAction):
                     raise ValueError('Login reward semantic heading/footer was not recognized: '
                                      + json.dumps(diagnostic, ensure_ascii=False))
                 result['generic_bonus_continue'] = list(generic)
-            if path.stem == 'login_bonus':
-                button = navigator.login_bonus_button(Observation(frame, scene, time.monotonic()))
-                if scene != 'login_bonus' or button is None:
-                    raise ValueError('Observed login-bonus page did not have its exact continue hint')
-                result['bonus_continue'] = list(button)
             if path.stem in {'login_reward', 'live_reward', 'live_reward_transition'}:
                 button = navigator.received_reward_button(Observation(frame, scene, time.monotonic()))
                 if scene != 'holowork_get' or button is None:
@@ -165,11 +160,6 @@ class InspectRecordings(CustomAction):
                 if scene != 'login_bonus_standard' or button is None:
                     raise ValueError('Standard login-bonus page lacked its title and continue hint')
                 result['bonus_continue'] = list(button)
-            if path.stem == 'login_notice':
-                button = navigator.login_notice_button(Observation(frame, scene, time.monotonic()))
-                if scene != 'login_notice' or button is None:
-                    raise ValueError('Observed membership announcement was not uniquely recognized')
-                result['notice_close'] = list(button)
             if path.stem in {'live_achievement', 'live_achievement_native'}:
                 button = navigator.live_achievement_button(Observation(frame, scene, time.monotonic()))
                 if scene != 'live_achievement' or button is None:
@@ -211,10 +201,10 @@ class InspectRecordings(CustomAction):
                 result['live_state'] = asdict(LiveControls(navigator).read(
                     Observation(frame, scene, time.monotonic())))
                 if path.stem == 'multi_ready':
-                    countdown = LiveControls(navigator).read_countdown(
+                    timer = LiveControls(navigator).read_timer(
                         Observation(frame, scene, time.monotonic()))
-                    result['countdown'] = asdict(countdown)
-                    if countdown.remaining_seconds is None or countdown.start_authorized:
+                    result['timer'] = timer
+                    if timer is None:
                         raise ValueError('Multiplayer preparation timer was not positively read')
                 if path.stem == 'solo_setup_nine' and result['live_state']['cost'] != 9:
                     raise ValueError('Nine-energy field was confused with the reward multiplier')
@@ -263,9 +253,6 @@ class InspectRecordings(CustomAction):
                 'achievements_claimable': ('achievements', 'claimable'),
                 'achievements': ('achievements', 'empty'),
                 'gifts': ('gifts', 'claimable'), 'gifts_empty': ('gifts', 'empty')}.get(path.stem)
-            reward_expected = {'event_claimable': ('event_daily', 'claimable'),
-                               'event_missions': ('event_daily', 'empty'),
-                               'event_free': ('event_free', 'empty')}.get(path.stem, reward_expected)
             if reward_expected:
                 view = RewardsRunner(navigator).read(Observation(frame, scene, time.monotonic()))
                 result['rewards'] = {'page': view.page, 'state': view.state}

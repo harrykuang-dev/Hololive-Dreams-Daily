@@ -35,8 +35,7 @@ def test_disk_stall_does_not_block_input_deadline(tmp_path, monkeypatch, blocked
                 release.wait(5)
     channel = WatchMailbox(tmp_path, job, writer, reader=reader)
     channel.start()
-    game = SimpleNamespace(pid=2, image='game', close=closed_handle.set,
-        emergency_stop=lambda: pytest.fail('The game must keep running'))
+    game = SimpleNamespace(pid=2, image='game', close=closed_handle.set)
     start = time.monotonic()
     try:
         code = watch({'job_id': job, 'parent_pid': 1, 'game_pid': 2,
