@@ -574,7 +574,7 @@ class Navigator:
         if not re.fullmatch(download + amount, line):
             return None
         checks = (
-            (r'^將下載新增檔案$', (500, 312, 280, 57)),
+            (r'^[將将]下[載载]新增[檔档]案$', (500, 312, 280, 57)),
             (r'^[×xX✕]?\s*取消$', (795, 630, 160, 58)),
             (r'^[✓✔√]?\s*OK$', (1035, 630, 147, 58)),
         )

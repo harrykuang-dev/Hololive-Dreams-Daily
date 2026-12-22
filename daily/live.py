@@ -217,8 +217,16 @@ class SoloLiveRunner:
     def wait_auto_result(self, timeout=600):
         deadline = time.monotonic()+timeout
         transition_deadline = time.monotonic()+15
+        download_confirmed = False
         while True:
             observation = self.nav.observe()
+            if (observation.scene == 'game_update' and not download_confirmed
+                    and time.monotonic() < transition_deadline):
+                button = self.nav.game_update_button(observation)
+                if button is not None and time.monotonic() < transition_deadline:
+                    x, y, w, h = button
+                    self.nav.inputs.click(int(x+w/2), int(y+h/2))
+                    download_confirmed = True
             if observation.scene == 'live_result':
                 auto = self.nav.text(observation, '^AUTO LIVE$', (650, 180, 530, 330))
                 if len(auto) == 1:

@@ -274,6 +274,7 @@ def test_unchanged_recovery_notice_is_acknowledged_once_then_times_out(monkeypat
 @pytest.mark.parametrize('heading,size,confirmation,accepted', [
     ('將下載新增檔案', ['下載：', '229.9MB'], ['OK'], True),
     ('將下載新增檔案', ['下載：16.0MB'], ['OK'], True),
+    ('將下载新增檔案', ['下载：46.6MB'], ['OK'], True),
     ('將下載新增檔案', ['下載：'], ['OK'], False),
     ('將下載新增檔案', ['下載：229.9MB'], ['OK', 'OK'], False),
     ('購買項目', ['下載：229.9MB'], ['OK'], False),

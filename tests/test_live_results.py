@@ -24,6 +24,23 @@ def result_navigation(monkeypatch, *, advances_after=None):
     return SoloLiveRunner(nav), result, clicks
 
 
+@pytest.mark.parametrize('delay,button,count', [
+    (0, (1090, 645, 40, 20), 1), (0, None, 0), (15, (1090, 645, 40, 20), 0)])
+def test_solo_confirms_only_verified_initial_song_download(monkeypatch, delay, button, count):
+    runner, result, clicks = result_navigation(monkeypatch)
+    prompt = SimpleNamespace(scene='game_update')
+    frames = iter([prompt, prompt, result])
+
+    def observe():
+        runner.nav.inputs.pause(delay)
+        return next(frames)
+
+    runner.nav.observe = observe
+    runner.nav.game_update_button = lambda frame: button
+    assert runner.wait_auto_result() is result
+    assert clicks == [(1110, 655)] * count
+
+
 def test_result_animation_consumes_first_next_but_fresh_stable_page_allows_one_retry(monkeypatch):
     runner, result, clicks = result_navigation(monkeypatch, advances_after=2)
     assert runner.finish_result(result).scene == 'live_portal'
