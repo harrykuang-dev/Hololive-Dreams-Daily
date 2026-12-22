@@ -3,11 +3,21 @@ import time
 from types import SimpleNamespace
 
 import pytest
+import numpy as np
+import cv2
 
 from daily.contracts import AutoObservation, ResourceObservation, TaskConfig, TaskStatus
 from daily.guarded_click import ClickRequest
 from daily.live_validation import LiveBlocked, LiveState, LiveUnconfirmed
 from daily.multiplayer import MultiplayerLiveRunner, RESULT_ORDER
+
+
+def difficulty_frame(slot=3):
+    image = np.zeros((720, 1280, 3), dtype=np.uint8)
+    x = 741 + slot * 77
+    cv2.rectangle(image, (x-36, 616), (x+36, 664), (255,)*3, -1)
+    cv2.rectangle(image, (x-14, 630), (x+14, 650), (0,)*3, -1)
+    return image
 
 
 @pytest.mark.parametrize('budget, expected_rounds', [(6, 2), (3, 1)])
@@ -22,7 +32,7 @@ def test_each_multiplayer_rematch_requires_fresh_watchdog_and_auto_result(monkey
         nonlocal now
         captured_at = now
         now += 1.8 if classify else .05
-        return SimpleNamespace(scene=pages.popleft(), captured_at=captured_at)
+        return SimpleNamespace(scene=pages.popleft(), captured_at=captured_at, image=difficulty_frame())
 
     nav = SimpleNamespace(
         to_multi_portal=lambda: SimpleNamespace(scene='portal'),
@@ -105,7 +115,7 @@ def test_no_multiplayer_start_if_song_auto_setting_was_not_clicked():
 @pytest.mark.parametrize('auto_enabled', [True, False])
 def test_late_ready_page_leaves_the_game_countdown_alone(auto_enabled):
     now = time.monotonic()
-    frames = iter(SimpleNamespace(scene=scene, captured_at=now) for scene in ('song_select', 'multi_ready'))
+    frames = iter(SimpleNamespace(scene=scene, captured_at=now, image=difficulty_frame()) for scene in ('song_select', 'multi_ready'))
     events = []
     nav = SimpleNamespace(observe=lambda **kw: next(frames), inputs=SimpleNamespace(pause=lambda _: None),
                           recording=SimpleNamespace(mark=lambda event, **_: events.append(event)))
@@ -125,3 +135,30 @@ def test_late_ready_page_leaves_the_game_countdown_alone(auto_enabled):
         with pytest.raises(LiveBlocked, match='Auto'):
             runner.ready(config, 6, guard)
     assert events[:2] == ['multi_song_select', 'auto_song']
+
+
+@pytest.mark.parametrize('slot', range(4))
+def test_multiplayer_requires_visible_expert_before_decision(slot):
+    frames = iter([SimpleNamespace(scene='song_select', captured_at=1),
+                   SimpleNamespace(scene='multi_ready', captured_at=2, image=difficulty_frame(slot)),
+                   SimpleNamespace(scene='multi_ready', captured_at=2.2, image=difficulty_frame(slot)),
+                   SimpleNamespace(scene='multi_ready', captured_at=3, image=difficulty_frame(3))])
+    button = SimpleNamespace(box=(700, 610, 100, 50))
+    events = []
+    nav = SimpleNamespace(observe=lambda **kw: next(frames), inputs=SimpleNamespace(pause=lambda _: None),
+                          text=lambda *_: [button])
+    guard = SimpleNamespace(check=lambda: None, observe=lambda _: None,
+                            click=lambda x, y, **kw: events.append((x, y)))
+    runner = MultiplayerLiveRunner(nav, None)
+    runner.automatic_song = lambda _: button
+    runner.controls.read_timer = lambda _: 20
+    runner.controls.start = lambda *args, **kw: kw['observation'].captured_at
+    started = runner.ready(TaskConfig('multi_live'), None, guard)
+    assert started == (2 if slot == 3 else 3)
+    assert events == [(750, 635)] + ([] if slot == 3 else [(972, 640)])
+
+
+def test_difficulty_rejects_missing_or_ambiguous_selection():
+    from daily.vision import selected_difficulty
+    assert selected_difficulty(np.zeros((720, 1280, 3), np.uint8)) is None
+    assert selected_difficulty(difficulty_frame(0) | difficulty_frame(3)) is None

@@ -33,7 +33,7 @@ def wait_for_frame(navigator, examine, *, observation=None, capture=None):
             result = None
         if result is not None:
             return observation, result
-        navigator.inputs.pause(.2)
+        navigator.inputs.pause(.09)
         observation = None
 
 
@@ -313,7 +313,7 @@ class Navigator:
             self.recording.mark('evidence', scene=observation.scene, path=str(path))
         return str(path)
 
-    def wait_for(self, scenes, *, timeout=None, stable_for=.35) -> Observation:
+    def wait_for(self, scenes, *, timeout=None, stable_for=.14) -> Observation:
         deadline = None if timeout is None else time.monotonic() + timeout
         stable_since = None
         last_scene = None
@@ -396,7 +396,7 @@ class Navigator:
             if deadline is not None and time.monotonic() >= deadline:
                 evidence = self.save(observation, 'unknown')
                 raise NavigationError(f'等待畫面逾時：{", ".join(scenes)}；{evidence}')
-            time.sleep(.2)
+            time.sleep(.07 if last_scene is not None else .12)
 
     def event_home_controls(self, observation):
         # Reward badges overlap the old task-icon template. Verify independent

@@ -262,15 +262,13 @@ class ParkRunner:
                 reward = self.nav.save(view.observation, place.key + '-reward')
                 self.click(view.button)
                 reward_closed = True
-                self.nav.inputs.pause(.5)
             elif view.kind == 'scratch' and not scratch_clicked:
                 self.click(view.button)
                 scratch_clicked = True
-                self.nav.inputs.pause(.5)
             elif view.kind == 'dialogue' and advance_dialogue:
                 if view.signature != last_dialogue:
                     last_dialogue, stable_since = view.signature, time.monotonic()
-                elif stable_since is not None and time.monotonic()-stable_since >= .6:
+                elif stable_since is not None and time.monotonic()-stable_since >= .32:
                     if page_count >= 8:
                         raise NavigationError('對話頁數超過錄影流程上限')
                     self.nav.inputs.key(0x45, .12)
@@ -284,7 +282,7 @@ class ParkRunner:
                 # Only a verified dialogue page can advance after GET. A
                 # free-movement prompt cannot start another interaction.
                 park_since = time.monotonic() if park_since is None else park_since
-                if time.monotonic()-park_since >= .6:
+                if time.monotonic()-park_since >= .32:
                     return reward
             self.nav.inputs.pause(.2)
         self.nav.save(view.observation, place.key + '-stalled')

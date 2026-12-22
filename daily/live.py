@@ -71,7 +71,10 @@ class LiveControls:
         return LiveState(auto, balance, cost)
 
     def read_timer(self, observation):
-        labels = self.nav.text(observation, r'^[0-9]{1,2}$', (1170, 35, 100, 60))
+        if observation.scene == 'multi_ready' and getattr(observation, 'image', None) is not None:
+            labels = self.nav.text(observation, r'^[0-9]{1,2}$', (1190, 46, 60, 39), only_rec=True)
+        else:
+            labels = self.nav.text(observation, r'^[0-9]{1,2}$', (1170, 35, 100, 60))
         timer = None
         if len(labels) == 1:
             value = labels[0].text.strip()
@@ -244,7 +247,6 @@ class SoloLiveRunner:
             self.nav.inputs.click(int(x+w/2), int(y+h/2))
             deadline = time.monotonic()+45
             retry_after, retried = time.monotonic()+4, False
-            self.nav.inputs.pause(.5)
             while True:
                 updated = self.nav.observe()
                 if updated.scene in {'holowork_get', 'live_achievement', 'live_rank_up', None}:
@@ -269,12 +271,12 @@ class SoloLiveRunner:
                 if time.monotonic() >= deadline:
                     self.nav.save(updated, 'live-result-no-progress')
                     raise NavigationError('Live 結果未能穩定進入下一頁')
-                self.nav.inputs.pause(.3)
+                self.nav.inputs.pause(.12)
         raise NavigationError('Live 結果頁數已達安全上限')
 
     def wait_next_button(self, observation):
         deadline = time.monotonic()+15
-        not_before, stable_since, previous = time.monotonic()+1.5, None, None
+        stable_since = previous = None
         reward_closed = False
         achievement_closed = False
         rank_up_closed = False
@@ -297,7 +299,7 @@ class SoloLiveRunner:
                 else:
                     achievement_closed = True
                     reward_closed = False
-                deadline, not_before = time.monotonic()+15, time.monotonic()+1.5
+                deadline = time.monotonic()+15
                 stable_since = previous = None
             elif observation.scene == 'live_result' and reward is None and achievement is None:
                 buttons = self.next_buttons(observation)
@@ -310,7 +312,7 @@ class SoloLiveRunner:
                     stable_since = None
                 previous = panel.copy()
                 if (len(buttons) == 1 and stable_since is not None and
-                        time.monotonic()-stable_since >= .8 and time.monotonic() >= not_before):
+                        time.monotonic()-stable_since >= .24):
                     return observation, buttons
             elif observation.scene not in {'holowork_get', 'live_achievement', 'live_rank_up', None, 'live_result'}:
                 raise NavigationError('等待 Live 下一步時畫面已改變')
@@ -319,5 +321,5 @@ class SoloLiveRunner:
             if time.monotonic() >= deadline:
                 self.nav.save(observation, 'live-next-not-found')
                 raise NavigationError('無法唯一確認 Live 下一步按鈕')
-            self.nav.inputs.pause(.3)
+            self.nav.inputs.pause(.12)
             observation = self.nav.observe()

@@ -60,6 +60,23 @@ def toolbar_pattern(template, area):
     return icon.min(axis=2), light, ink
 
 
+DIFFICULTY_CENTERS = (741, 818, 895, 972)
+
+
+def selected_difficulty(frame):
+    if getattr(frame, "shape", None) != (720, 1280, 3):
+        return None
+    strip = frame[605:671, 696:1019]
+    mask = cv2.inRange(strip, (220,)*3, (255,)*3)
+    boxes = cv2.connectedComponentsWithStats(mask)[2][1:]
+    slots = [index for x, y, width, height, area in boxes
+             if 64 <= width <= 84 and 43 <= height <= 56 and 2050 <= area <= 3650
+             and abs(y + height/2 - 35) <= 5
+             for index, center in enumerate(DIFFICULTY_CENTERS)
+             if abs(x + width/2 + 696 - center) <= 6]
+    return slots[0] if len(slots) == 1 else None
+
+
 class Vision:
     def __init__(self, resources: Path):
         self.resources = resources
@@ -126,6 +143,12 @@ class Vision:
         return icons
 
     def scene(self, frame) -> str | None:
+        if (selected_difficulty(frame) is not None and 'multi_ready' in self.images
+                and 'multi_auto_on' in self.images and self.match(frame, 'multi_auto_on')):
+            heading = self.images['multi_ready'][:, 35:150].min(axis=2)
+            scores = cv2.matchTemplate(frame[4:65, 610:750].min(axis=2), heading, cv2.TM_CCOEFF_NORMED)
+            if cv2.minMaxLoc(scores)[1] >= .68:
+                return 'multi_ready'
         candidates = [match for name in self.anchors if self.anchors[name].get('scene', True)
                       and '_auto_on' not in name
                       and (match := self.match(frame, name))]

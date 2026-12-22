@@ -207,3 +207,17 @@ def test_preparation_cannot_click_the_start_control(tmp_path):
         manager.click(1150, 650, captured_at=100)
     assert 'stop_game' not in events and manager.phase == 'closed'
     assert 'prepare' not in events
+
+
+def test_status_retries_one_transient_read_without_accepting_stale_data(tmp_path, monkeypatch):
+    guard = AutoSupervisor(tmp_path, tmp_path, tmp_path, 1, clock=lambda: 10, pause=lambda _: None)
+    guard.directory = tmp_path
+    reads = iter([None, 9, None, 7])
+    def read(*args, **kwargs):
+        value = next(reads)
+        if value is None:
+            raise PermissionError
+        return json.dumps(dict(job_id=guard.job_id, state='armed', updated_monotonic=value))
+    monkeypatch.setattr(Path, 'read_text', read)
+    assert guard._status()['state'] == 'armed'
+    assert guard._status() is None

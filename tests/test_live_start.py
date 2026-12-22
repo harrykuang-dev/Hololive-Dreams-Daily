@@ -219,5 +219,5 @@ def test_live_waits_for_a_fresh_energy_read_before_the_only_click():
     config = TaskConfig('solo_live', rounds=1, multiplier=9)
     _, checked = wait_for_frame(control.nav, lambda frame: control.start(config, observation=frame))
     assert checked.effective_cost == 9
-    assert pauses == [(.2, 0)]
+    assert len(pauses) == 1 and 0 < pauses[0][0] <= .1 and pauses[0][1] == 0
     assert clicks == [(1150, 650)]

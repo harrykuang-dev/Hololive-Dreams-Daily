@@ -84,10 +84,10 @@ def generate():
         if task == 'multi_live':
             row['description'] = '$task_multi_live_description'
             translations['zh_tw']['task_multi_live_description'] = (
-                'GRADE 模式，選曲按「自動設定」，沿用現有隊伍、難度和體力倍率。'
+                'GRADE 模式，選曲按「自動設定」，每局選擇最高難度 EXPERT，沿用現有隊伍和體力倍率。'
                 '配對可等候一分鐘。確認遊戲內建 Auto 與體力消耗後才按「決定」，遊戲倒數照常進行。')
             translations['en_us']['task_multi_live_description'] = (
-                'GRADE mode with automatic song selection and the current team, difficulty and multiplier. '
+                'GRADE mode with automatic song selection and EXPERT difficulty every round, keeping the current team and multiplier. '
                 'Allows one minute for matchmaking. Confirms only after checking in-game Auto and energy cost. '
                 'The game countdown runs normally.')
 

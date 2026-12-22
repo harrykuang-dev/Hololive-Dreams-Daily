@@ -59,7 +59,13 @@ class AutoSupervisor:
 
     def _status(self):
         try:
-            value = json.loads((self.directory/'status.json').read_text(encoding='utf-8'))
+            path = self.directory/'status.json'
+            try:
+                raw = path.read_text(encoding='utf-8')
+            except (PermissionError, FileNotFoundError):
+                self.pause(.015)
+                raw = path.read_text(encoding='utf-8')
+            value = json.loads(raw)
             if value.get('job_id') != self.job_id:
                 return None
             updated = value.get('updated_monotonic')
@@ -226,7 +232,8 @@ class AutoSupervisor:
             raise AutoGuardError('多人配對或準備等待逾時；已停止程式操作，遊戲倒數照常進行')
         if (status is None or status.get('state') != 'armed' or self.process.poll() is not None
                 or not finite_number(status.get('deadline'))):
-            raise AutoGuardError('Independent watchdog is not healthy')
+            state = status.get('state') if status else 'missing or stale'
+            raise AutoGuardError(f'Independent watchdog is not healthy ({state}, exit={self.process.poll()})')
         if (self.game.backend.pid_for_window(self.hwnd) != self.game.pid
                 or not self.game.backend.is_running(self.game.handle)):
             raise AutoGuardError('Controlled game identity changed')

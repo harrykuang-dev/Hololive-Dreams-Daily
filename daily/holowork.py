@@ -88,7 +88,7 @@ class HoloWorkRunner:
             view = self.read()
             if view.kind in kinds:
                 return view
-            self.nav.inputs.pause(.2)
+            self.nav.inputs.pause(.1)
 
     def click(self, view, name):
         if name not in view.buttons:
@@ -105,11 +105,11 @@ class HoloWorkRunner:
             if ready:
                 if view.scores != previous:
                     previous, stable_since = view.scores, time.monotonic()
-                elif time.monotonic() - stable_since >= .6:
+                elif time.monotonic() - stable_since >= .3:
                     return view
             else:
                 previous, stable_since = None, None
-            self.nav.inputs.pause(.2)
+            self.nav.inputs.pause(.1)
             view = self.read()
 
     def run(self, *, before_change=lambda: None):

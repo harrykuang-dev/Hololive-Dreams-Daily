@@ -69,7 +69,7 @@ class MinigameResults:
             if time.monotonic() >= deadline:
                 self.nav.save(observation, self.prefix+'-result-not-confirmed')
                 raise NavigationError(self.label+'模組結束後未確認分數結果頁')
-            self.nav.inputs.pause(.2)
+            self.nav.inputs.pause(.1)
 
     def finish_result(self):
         current = self.nav.observe()
@@ -77,7 +77,6 @@ class MinigameResults:
             return self.close_reward(button)
         if button := self.event_button(current):
             return self.finish_event(current, button)
-        self.nav.inputs.pause(.8)
         _, button = self.result_page()
         x, y, w, h = button
         self.nav.inputs.click(int(x+w/2), int(y+h/2))
@@ -92,7 +91,7 @@ class MinigameResults:
             if time.monotonic() >= deadline:
                 self.nav.save(updated, self.prefix+'-rewards-not-confirmed')
                 raise NavigationError(self.label+'獎勵頁尚未確認，未重複下一步')
-            self.nav.inputs.pause(.2)
+            self.nav.inputs.pause(.1)
 
     def reward_button(self, observation):
         if observation.scene != self.scene:
@@ -153,5 +152,5 @@ class MinigameResults:
             if time.monotonic() >= deadline:
                 self.nav.save(observation, self.prefix+'-result-return-stalled')
                 raise NavigationError(self.label+'結果尚未返回設定頁，未重複確認')
-            self.nav.inputs.pause(.2)
+            self.nav.inputs.pause(.1)
             observation = button = None

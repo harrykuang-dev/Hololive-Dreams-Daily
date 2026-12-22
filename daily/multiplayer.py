@@ -7,12 +7,13 @@ import numpy as np
 from .auto_deadline import AutoDeadline, CountdownObservation
 from .auto_supervisor import AutoGuardError
 from .contracts import TaskResult, TaskStatus
-from .guarded_click import GuardedClickError
+from .guarded_click import GuardedClickError, LIVE_START_ROI
 from .inputs import Cancelled, InputFailure
 from .live import LiveControls, read_covered_next
 from .live_validation import LiveBlocked, LiveUnconfirmed, validate_live_start
 from .navigation import NavigationError, wait_for_frame
 from .resources import read_energy_balance
+from .vision import DIFFICULTY_CENTERS, selected_difficulty
 
 
 NEXT_ROI = (1060, 620, 180, 75)
@@ -124,6 +125,7 @@ class MultiplayerLiveRunner:
     def ready(self, config, budget, guard):
         voted, last_timer, last_issue = False, {}, None
         reported_ready_wait = False
+        selections, last_selection = 0, None
         while True:
             guard.check()
             frame = self.nav.observe(multiplayer=True)
@@ -132,6 +134,20 @@ class MultiplayerLiveRunner:
                 if timer is not None:
                     if not voted:
                         raise LiveBlocked('未在多人選曲頁確認並點擊「自動設定」')
+                    slot = selected_difficulty(frame.image)
+                    if slot != len(DIFFICULTY_CENTERS) - 1:
+                        if not reported_ready_wait:
+                            guard.observe(CountdownObservation('multi_ready', frame.captured_at,
+                                                               remaining_seconds=timer, waiting_for_read=True))
+                            reported_ready_wait = True
+                        if (slot is not None and timer > AutoDeadline.MARGIN + 2 and selections < 2
+                                and (last_selection is None or frame.captured_at - last_selection >= 1)
+                                and exact(self.nav, frame, '決定$', LIVE_START_ROI)):
+                            guard.click(DIFFICULTY_CENTERS[-1], 640, captured_at=frame.captured_at)
+                            selections += 1
+                            last_selection = frame.captured_at
+                        self.nav.inputs.pause(.08)
+                        continue
                     try:
                         if timer > AutoDeadline.MARGIN + 2:
                             return self.controls.start(config, budget, auto_supervisor=guard, observation=frame,
@@ -165,7 +181,7 @@ class MultiplayerLiveRunner:
                     if vote is not None and timer is not None and timer > 2:
                         guard.click(*center(vote), captured_at=frame.captured_at)
                         voted = True
-            self.nav.inputs.pause(.15)
+            self.nav.inputs.pause(.08)
 
     def automatic_song(self, frame):
         if frame.scene not in ('song_select', None):
@@ -240,6 +256,6 @@ class MultiplayerLiveRunner:
                 elif page == current and not retried and time.monotonic() - clicked_at >= 4:
                     self.nav.inputs.click(*center(next_button))
                     retried = True
-            self.nav.inputs.pause(.4)
+            self.nav.inputs.pause(.12 if current is not None else .35)
         self.nav.save(frame, 'multi-live-settlement-timeout')
         raise NavigationError('未確認多人 Live 結算或再玩一次的畫面')

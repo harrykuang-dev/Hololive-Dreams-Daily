@@ -121,7 +121,7 @@ class RewardsRunner:
             if time.monotonic() >= deadline:
                 self.nav.save(view.observation, page+'-not-confirmed')
                 raise NavigationError(f'無法確認 {page} 頁籤或領取狀態，未點擊領取')
-            self.nav.inputs.pause(.15)
+            self.nav.inputs.pause(.08)
 
     def collect(self, page):
         view = self.stable(page)
@@ -161,18 +161,18 @@ class RewardsRunner:
             if now >= deadline:
                 self.nav.save(view.observation, page+'-claim-unconfirmed')
                 raise NavigationError(f'{page} 領取尚未確認，未再次點擊')
-            self.nav.inputs.pause(.15)
+            self.nav.inputs.pause(.08)
 
     def select_missions(self, page):
         observation = self.nav.wait_for({'daily_missions'}, timeout=5)
-        if self.read(observation).page == 'pass':
-            self.nav.click_text('daily_missions', '^任務$', 'daily_missions', roi=(340, 125, 150, 65))
+        current = self.read(observation).page
+        if current == 'pass':
+            observation = self.nav.click_text('daily_missions', '^任務$', 'daily_missions', roi=(340, 125, 150, 65))
+            current = self.read(observation).page
         label = {'daily': '每日', 'weekly': '每週', 'season': '[賽赛]季'}[page]
-        observation = self.nav.wait_for({'daily_missions'}, timeout=5)
-        if self.read(observation).page != page:
+        if current != page:
             self.nav.click_text('daily_missions', '^'+label+'$', 'daily_missions',
                                 roi=(90, 230, 200, 240), offset_x=50)
-        self.stable(page)
 
     def run(self, *, missions_and_gifts_only=False):
         if not missions_and_gifts_only and self.read().page == 'pass':

@@ -53,9 +53,9 @@ class HighLowRunner:
                   and len(self.nav.text(frame, '^比大小$', (700, 300, 560, 310))) == 1):
                 self.nav.inputs.key(0x45, .12)
                 interacted = True
-                next_click = time.monotonic() + 1.
+                next_click = time.monotonic() + .5
             previous = button
-            self.nav.inputs.pause(.25)
+            self.nav.inputs.pause(.12)
 
     def finished_button(self, observation):
         if not self.nav.vision.match(observation.image, 'high_low_close'):
@@ -94,7 +94,7 @@ class HighLowRunner:
                 self.nav.inputs.click(x+w//2, y+h//2)
                 finished_closed = True
             last_button = button
-            self.nav.inputs.pause(.25)
+            self.nav.inputs.pause(.12)
 
     def run(self, config):
         if 'high_low' in self.nav.daily_attempts.attempted_tasks():
