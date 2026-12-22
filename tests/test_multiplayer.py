@@ -96,9 +96,20 @@ def test_each_multiplayer_rematch_requires_fresh_watchdog_and_auto_result(monkey
     runner.controls.start = start
     result = runner.run(TaskConfig('multi_live', rounds=2, multiplier=3, resource_budget=budget))
     assert result.completed_rounds == expected_rounds and not result.pending_round
-    assert result.status == (TaskStatus.COMPLETE if expected_rounds == 2 else TaskStatus.FAILED)
+    assert result.status == (TaskStatus.COMPLETE if expected_rounds == 2 else TaskStatus.SKIPPED)
     assert events == ['prepare', 'match', 'multi_song_select', 'auto_song', 'multi_waiting',
                       'multi_ready', 'start', 'close', *(['next'] * len(RESULT_ORDER))] * expected_rounds
+
+
+def test_insufficient_multiplayer_energy_skips_before_match(monkeypatch):
+    frame = SimpleNamespace(scene='multi_portal', captured_at=time.monotonic())
+    nav = SimpleNamespace(to_multi_portal=lambda: frame, observe=lambda: frame)
+    guard = SimpleNamespace(prepare=lambda: None, close=lambda: None)
+    monkeypatch.setattr('daily.multiplayer.read_energy_balance', lambda *_: ResourceObservation(1, 10))
+    result = MultiplayerLiveRunner(nav, lambda: guard).run(TaskConfig('multi_live', rounds=2, multiplier=5))
+    assert result.status == TaskStatus.SKIPPED
+    assert not result.pending_round and result.completed_rounds == 0
+    assert '現有體力 1' in result.reason
 
 
 def test_no_multiplayer_start_if_song_auto_setting_was_not_clicked():

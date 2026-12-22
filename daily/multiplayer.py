@@ -12,7 +12,7 @@ from .inputs import Cancelled, InputFailure
 from .live import LiveControls, read_covered_next
 from .live_validation import LiveBlocked, LiveUnconfirmed, validate_live_start
 from .navigation import NavigationError, wait_for_frame
-from .resources import read_energy_balance
+from .resources import ResourceUnavailable, read_energy_balance
 from .vision import DIFFICULTY_CENTERS, selected_difficulty
 
 
@@ -100,8 +100,11 @@ class MultiplayerLiveRunner:
                     if (state.resource.available - state.effective_cost < config.multiplier
                             or budget is not None and budget < config.multiplier
                             or state.auto.remaining <= 1):
-                        raise LiveBlocked('剩餘體力、預算或 Auto 次數不足，已停在再玩一次選單')
+                        raise ResourceUnavailable('剩餘體力、預算或 Auto 次數不足，已停在再玩一次選單')
             return TaskResult(TaskStatus.COMPLETE, f'已完成 {completed} 局多人 Auto Live', completed, evidence)
+        except ResourceUnavailable as error:
+            return TaskResult(TaskStatus.SKIPPED if not pending else TaskStatus.FAILED,
+                              str(error), completed, evidence, pending_round=pending)
         except Cancelled:
             return TaskResult(TaskStatus.CANCELLED, '已停止多人 Live', completed, evidence, pending_round=pending)
         except (NavigationError, InputFailure, AutoGuardError, GuardedClickError) as error:
@@ -114,7 +117,7 @@ class MultiplayerLiveRunner:
         if not resource.permits(0):
             return None
         if not resource.permits(config.multiplier, budget):
-            raise LiveBlocked('多人 Live 體力或本次消耗上限不足')
+            raise ResourceUnavailable(f'多人 Live 體力或本次消耗上限不足，每局需要 {config.multiplier}，現有體力 {resource.available}')
         label = exact(self.nav, frame, r'^包含\s*AUTO$', (970, 100, 122, 45))
         if label is None:
             return None
