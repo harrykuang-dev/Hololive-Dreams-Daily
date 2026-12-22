@@ -604,7 +604,7 @@ class Navigator:
     def game_title_button(self, observation, *, ready=False):
         if not self.game_title_header(observation):
             return None
-        expected = r'^TAP\s+TO\s+START$' if ready else '^登入$'
+        expected = r'^TAP\s*TO\s*START$' if ready else '^登入$'
         roi = (520, 630, 240, 70) if ready else (540, 620, 200, 90)
         buttons = [item for item in self.text(observation, expected, roi)
                    if re.fullmatch(expected, getattr(item, 'text', '').strip())]

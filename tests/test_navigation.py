@@ -303,6 +303,16 @@ def test_game_entry_needs_version_engine_mark_and_unique_button(version, engine,
     assert (navigator.game_title_button(None) is not None) == accepted
 
 
+@pytest.mark.parametrize('label,accepted', [
+    ('TAPTOSTART', True), ('TAP TO START', True), ('TAPTO START', True),
+    ('ARTOSTA', False), ('TAPTORESTART', False), ('登入', False)])
+def test_ready_title_ocr_spacing(label, accepted):
+    navigator = Navigator.__new__(Navigator)
+    navigator.game_title_header = lambda obs: True
+    navigator.text = lambda obs, expected, roi: [SimpleNamespace(text=label, box=(551, 645, 173, 37))]
+    assert (navigator.game_title_ready_button(None) is not None) == accepted
+
+
 @pytest.mark.parametrize('title,hint,accepted', [
     ('夏日登入獎勵', '點擊空白處', True),
     ('LOGIN BONUS', '點擊繼續', True),
