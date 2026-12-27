@@ -24,6 +24,12 @@ def game_day(now: datetime) -> str:
     return (now.astimezone(GAME_TIMEZONE) - timedelta(hours=4)).date().isoformat()
 
 
+def holowork_slot(now: datetime) -> str:
+    if now.tzinfo is None:
+        raise ValueError('Work slots require a timezone')
+    return 'holowork' if 4 <= now.astimezone(GAME_TIMEZONE).hour < 16 else 'holowork_afternoon'
+
+
 def test_window_start(now: datetime) -> datetime:
     if now.tzinfo is None:
         raise ValueError('Test-window timestamps require a timezone')

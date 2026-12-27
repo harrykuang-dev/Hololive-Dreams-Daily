@@ -6,6 +6,14 @@ import pytest
 
 from agent.scheduled import ROOT, claim_slot, game_window, queue, wait_until
 from daily.navigation import Navigator, NavigationError, Observation
+from daily.calendar import holowork_slot
+
+
+@pytest.mark.parametrize('utc,expected', [
+    ('19:59', 'holowork_afternoon'), ('20:00', 'holowork'),
+    ('07:59', 'holowork'), ('08:00', 'holowork_afternoon')])
+def test_work_slots(utc, expected):
+    assert holowork_slot(datetime.fromisoformat(f'2026-12-27T{utc}:00+00:00')) == expected
 
 
 def test_wait_rechecks_early_wake_and_does_not_delay_late_start():

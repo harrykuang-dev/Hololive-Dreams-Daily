@@ -123,3 +123,5 @@ The following verification modes run separately from `--selected`. Keep the game
 - `--park-role 彗星` locates a short name by group and scrolling, checks the preview and reopens the list to confirm the saved character. The Live leader stays unchanged.
 - `--check-park-ui 彗星` also opens notifications, the minigame list, the Live portal and the multiplayer menu, then returns home.
 - `--live-leader "Bijou,Shiori"` switches leaders in solo setup, reopens the selection menu to verify each change and leaves the last selection active. Each leader loads a separate team that may be empty. The program does not fill teams or start a round in this mode.
+
+Use `--afternoon-work` to connect and run only holoWork from 16:00 to 03:59 UTC+8. Collection and dispatch share one attempt per slot, with independent records for the morning and afternoon.

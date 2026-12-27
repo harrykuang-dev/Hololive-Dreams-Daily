@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from daily.contracts import TaskConfig
-from daily.calendar import game_day
+from daily.calendar import game_day, holowork_slot
 from daily.settings import defaults, setting_node
 
 
@@ -126,6 +126,7 @@ def main():
     mode.add_argument('--park-catalog', action='store_true')
     mode.add_argument('--check-park-ui')
     mode.add_argument('--live-leader')
+    mode.add_argument('--afternoon-work', action='store_true')
     args = parser.parse_args()
     os.chdir(ROOT)
     data = ROOT / 'userdata'
@@ -138,6 +139,10 @@ def main():
             wait_until(args.at.timestamp())
         print('Starting', datetime.now().isoformat(), flush=True)
         tasks = queue(ROOT, args.selected)
+        if args.afternoon_work:
+            if holowork_slot(datetime.now().astimezone()) != 'holowork_afternoon':
+                raise ValueError('Afternoon work starts at 16:00 UTC+8')
+            tasks.append(('holowork', {}))
         if args.at and args.selected:
             claim_slot(data, args.at, datetime.now())
         run(tasks, park_role=':catalog' if args.park_catalog else (

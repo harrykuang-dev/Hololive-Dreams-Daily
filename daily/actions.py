@@ -25,7 +25,7 @@ from .watchdog_launcher import session_directory
 from .multiplayer import MultiplayerLiveRunner
 from .holowork import HoloWorkRunner
 from .recording import GameAudit, GameRecording, recording_directory, video_enabled
-from .calendar import DailyAttempts, DailyUnavailable, TEST_DELAY, game_day
+from .calendar import DailyAttempts, DailyUnavailable, TEST_DELAY, game_day, holowork_slot
 from .park import GIFT_PLACES, ParkRunner
 from .fishing import FishingRunner
 from .high_low import HighLowRunner
@@ -277,7 +277,7 @@ class RunDailyTask(CustomAction):
         def reserve():
             nonlocal attempt
             if attempt is None:
-                attempt = ledger.reserve('holowork')
+                attempt = ledger.reserve(holowork_slot(ledger.clock()))
 
         try:
             result = HoloWorkRunner(navigator, progress).run(before_change=reserve)
