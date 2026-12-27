@@ -78,9 +78,12 @@ class LiveControls:
         if parse_remaining(remaining) is None:
             # The localized prefix can be misread; retry only the numeric field.
             roi = (500, 588, 49, 37) if solo else (205, 588, 49, 37)
+            pattern = '^[0-9]+(?:[.][0-9]+)?[KkMm萬]?$'
             if shifted:
-                roi = (558, 590, 53, 33)
-            remaining = read_one(self.nav, observation, '^[0-9]+(?:[.][0-9]+)?[KkMm萬]?$', roi)
+                hits = self.nav.text(observation, pattern, (558, 590, 53, 33), only_rec=True)
+                remaining = hits[0].text if len(hits) == 1 else None
+            else:
+                remaining = read_one(self.nav, observation, pattern, roi)
         auto = self.nav.vision.auto(observation.image, observation.scene, remaining,
                                     captured_at=observation.captured_at)
         balance = read_energy_balance(self.nav, observation)

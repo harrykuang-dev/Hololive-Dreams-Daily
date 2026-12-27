@@ -230,3 +230,23 @@ def test_live_waits_for_a_fresh_energy_read_before_the_only_click():
     assert checked.effective_cost == 9
     assert len(pauses) == 1 and 0 < pauses[0][0] <= .1 and pauses[0][1] == 0
     assert clicks == [(1150, 650)]
+
+
+@pytest.mark.parametrize('compact,digit,cost', [('×5', '5', 5), ('×51', '5', 51), ('×5', '1', 51)])
+def test_separator_requires_two_independent_fields(compact, digit, cost):
+    def text(frame, expected, roi, **kwargs):
+        fields = {1025: '5/10', 840: '×51', 845: compact, 864: digit}
+        return [SimpleNamespace(text=fields[roi[0]])]
+    assert read_setup_cost(SimpleNamespace(text=text), SimpleNamespace(scene='solo_setup')) == cost
+
+
+def test_shifted_auto_counter_uses_full_numeric_crop():
+    def text(frame, expected, roi, *, only_rec=False):
+        if roi[0] == 558:
+            return [SimpleNamespace(text='5.3K' if only_rec else '3K')]
+        return []
+    vision = SimpleNamespace(match=lambda *_: SimpleNamespace(box=(570, 630, 90, 45)),
+                             auto=lambda image, scene, remaining, **kw: remaining)
+    nav = SimpleNamespace(vision=vision, text=text)
+    frame = SimpleNamespace(scene='solo_setup', image=object(), captured_at=time.monotonic())
+    assert LiveControls(nav).read(frame).auto == '5.3K'
