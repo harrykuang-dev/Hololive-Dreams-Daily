@@ -1252,7 +1252,7 @@ class Navigator:
             title = self.text(card, '菈米的冰天雪堡', (780, 120, 450, 180))
             if not title:
                 continue
-            moves = self.text(card, '^移動$', (780, 400, 450, 240))
+            moves = self.map_moves(card, (780, 400, 450, 240))
             if len(moves) != 1:
                 raise NavigationError('已找到第二釣點，但無法確認移動按鈕')
             bx, by, bw, bh = moves[0].box
@@ -1336,7 +1336,7 @@ class Navigator:
             description = self.text(card, r'^Shiori的卡牌遊戲桌$', (810, 400, 390, 90))
             if len(title) != 1 or len(description) != 1:
                 continue
-            moves = self.text(card, '^移動$', (780, 480, 450, 100))
+            moves = self.map_moves(card, (780, 480, 450, 100))
             if len(moves) != 1:
                 raise NavigationError('比大小資訊卡的移動按鈕不唯一')
             x, y, w, h = moves[0].box
@@ -1344,6 +1344,12 @@ class Navigator:
             self.wait_for({'home'}, timeout=45)
             return self.approach('^比大小$')
         raise NavigationError('未找到可唯一確認的比大小遊戲桌')
+
+    def map_moves(self, card, roi):
+        matches = self.text(card, '^移動$', roi)
+        if matches or not self.vision.match(card.image, 'map_card_close'):
+            return matches
+        return self.text(card, '^移動$', (1005, 518, 54, 31), only_rec=True)
 
     def wait_for_map_card(self):
         deadline = time.monotonic()+6
