@@ -66,3 +66,13 @@ def test_notification_overlay_takes_precedence_over_unchanged_home_toolbar():
     vision.anchors = {'home': {}, 'notifications': {'priority': 1}}
     vision.match = lambda frame, name: Match(name, .99, (0, 0, 10, 10))
     assert vision.scene(None) == 'notifications'
+
+@pytest.mark.parametrize('enabled', [True, False])
+def test_practice_layout_auto_requires_right_knob(enabled):
+    vision = Vision(ROOT / 'resource')
+    image = np.zeros((720, 1280, 3), np.uint8)
+    switch = vision.images['solo_auto_on']
+    image[634:675, 569:646] = switch if enabled else switch[:, ::-1]
+    state = vision.auto(image, 'solo_setup', '還有 5.3K 次')
+    assert state.enabled is enabled
+    assert state.remaining == 5300

@@ -79,6 +79,12 @@ class Inputs:
                 before_post()
             self.wait(self.controller.post_click(x, y))
 
+    def clear_footer(self):
+        with self.cursor():
+            self.check()
+            self.trace('mouse_move', dx=0, dy=-100)
+            self.wait(self.controller.post_relative_move(0, -100))
+
     def key(self, key: int, duration: float = 0.05, *, before_post=None):
         if not 0 < duration <= 0.75:
             raise ValueError('Movement segments must be bounded to 750 ms')

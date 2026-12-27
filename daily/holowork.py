@@ -54,7 +54,7 @@ class HoloWorkRunner:
             return WorkView(observation, 'completed', buttons)
         if '領取' in buttons and any('獲得獎勵' in word or '獲得報酬' in word for word in words):
             return WorkView(observation, 'summary', buttons)
-        if '推薦設定' in buttons:
+        if '推薦設定' in buttons or '決定' in buttons:
             headings = sorted((item for item in body if item.text.strip() == 'TOTAL'
                                and 930 <= item.box[0] <= 1020 and item.box[1] < 560),
                               key=lambda item: item.box[1])
@@ -66,7 +66,7 @@ class HoloWorkRunner:
                 scores.append(int(texts[0]) if len(texts) == 1 and re.fullmatch('[0-9]{1,9}', texts[0]) else None)
                 empty.append(len(self.nav.vision.find_all(observation.image, 'work_empty_slot',
                                                          roi=(450, y-22, 490, 105))))
-            if len(headings) >= 3:
+            if len(headings) >= 3 and ('推薦設定' in buttons or (all(scores) and not any(empty))):
                 return WorkView(observation, 'assignment', buttons, tuple(scores), tuple(empty))
         if '一鍵設定' in buttons and any('選擇holo成員' in word for word in words):
             return WorkView(observation, 'available', buttons)

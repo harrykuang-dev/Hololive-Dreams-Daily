@@ -10,7 +10,7 @@ import time
 import cv2
 
 from .inputs import Inputs
-from .vision import Match, Vision, template_scores
+from .vision import Match, Vision, selected_difficulty, template_scores
 from .window_capture import game_in_foreground
 
 
@@ -364,6 +364,8 @@ class Navigator:
                     raise NavigationError('登入獎勵頁數已達上限，請檢查錄影')
                 x, y, w, h = button
                 self.inputs.click(int(x+w/2), int(y+h/2))
+                if observation.scene in {'game_title_ready', 'game_update', 'login_reward', 'login_bonus_standard'} and isinstance(self.inputs, Inputs):
+                    self.inputs.clear_footer()
                 login_flow |= observation.scene in {'game_title_ready', 'date_changed'}
                 date_acknowledged |= observation.scene == 'date_changed'
                 if bonus_key is not None:
@@ -841,7 +843,27 @@ class Navigator:
             if scene != 'live_portal':
                 self.to_live_portal()
             self.click_text('live_portal', '^SOLO$', 'song_select', roi=(630, 140, 250, 340))
-        return self.click_text('song_select', '^決定$', 'solo_setup', roi=(1060, 575, 185, 110))
+        selected = False
+        for _ in range(10):
+            frame = self.observe()
+            if frame.scene != 'song_select':
+                raise NavigationError('單人選曲畫面已變更')
+            slot = selected_difficulty(frame.image, solo=True)
+            labels = self.text(frame, '^EXPERT$', (645, 647, 428, 34))
+            if slot is not None and len(labels) == 1:
+                x, _, w, _ = labels[0].box
+                if abs(x+w/2-938) <= 8:
+                    if slot == 3:
+                        buttons = self.text(frame, '^決定$', (1060, 575, 185, 110))
+                        if len(buttons) == 1:
+                            x, y, w, h = buttons[0].box
+                            self.inputs.click(int(x+w/2), int(y+h/2))
+                            return self.wait_for({'solo_setup'})
+                    elif not selected:
+                        self.inputs.click(938, 625)
+                        selected = True
+            self.inputs.pause(.12)
+        raise NavigationError('未確認單人 EXPERT 與決定按鈕')
 
     def raft_setup_controls(self, observation):
         challenge = self.text(observation, r'(?i)CHALLENGE|^[0-9]+連勝中$', (12, 360, 185, 95))

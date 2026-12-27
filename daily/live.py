@@ -59,10 +59,16 @@ class LiveControls:
             raise LiveBlocked('目前不是 Live 開始前設定畫面')
         solo = observation.scene == 'solo_setup'
         count_roi = (420, 585, 180, 43) if solo else (145, 585, 150, 43)
+        switch = self.nav.vision.match(observation.image, 'solo_auto_on') if solo and getattr(observation, 'image', None) is not None else None
+        shifted = switch is not None and switch.box[0] >= 560
+        if shifted:
+            count_roi = (492, 585, 185, 43)
         remaining = read_one(self.nav, observation, '[0-9]', count_roi)
         if parse_remaining(remaining) is None:
             # The localized prefix can be misread; retry only the numeric field.
             roi = (500, 588, 49, 37) if solo else (205, 588, 49, 37)
+            if shifted:
+                roi = (558, 590, 53, 33)
             remaining = read_one(self.nav, observation, '^[0-9]+(?:[.][0-9]+)?[KkMm萬]?$', roi)
         auto = self.nav.vision.auto(observation.image, observation.scene, remaining,
                                     captured_at=observation.captured_at)

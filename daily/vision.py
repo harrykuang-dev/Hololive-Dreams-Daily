@@ -63,17 +63,19 @@ def toolbar_pattern(template, area):
 DIFFICULTY_CENTERS = (741, 818, 895, 972)
 
 
-def selected_difficulty(frame):
+def selected_difficulty(frame, *, solo=False):
     if getattr(frame, "shape", None) != (720, 1280, 3):
         return None
-    strip = frame[605:671, 696:1019]
+    left, top = (630, 590) if solo else (696, 605)
+    centers = (675, 763, 850, 938) if solo else DIFFICULTY_CENTERS
+    strip = frame[top:top+66, left:centers[-1]+47]
     mask = cv2.inRange(strip, (220,)*3, (255,)*3)
     boxes = cv2.connectedComponentsWithStats(mask)[2][1:]
     slots = [index for x, y, width, height, area in boxes
              if 64 <= width <= 84 and 43 <= height <= 56 and 2050 <= area <= 3650
              and abs(y + height/2 - 35) <= 5
-             for index, center in enumerate(DIFFICULTY_CENTERS)
-             if abs(x + width/2 + 696 - center) <= 6]
+             for index, center in enumerate(centers)
+             if abs(x + width/2 + left - center) <= 6]
     return slots[0] if len(slots) == 1 else None
 
 
@@ -104,10 +106,17 @@ class Vision:
         x, y, w, h = entry['roi']
         horizontal = {'solo_boost_button': 16, 'solo_auto_on': 26}.get(name, 8)
         x0, y0 = max(0, x-horizontal), max(0, y-8)
-        search = frame[y0:min(720, y+h+8), x0:min(1280, x+w+horizontal)]
+        right = 54 if name == 'solo_auto_on' else horizontal
+        search = frame[y0:min(720, y+h+8), x0:min(1280, x+w+right)]
         template = self.images[name]
         scores = template_scores(search, template, name)
         _, score, _, location = cv2.minMaxLoc(scores)
+        if name == 'solo_boost_button' and .72 <= score < entry['threshold']:
+            left, top = location
+            candidate = search[top:top+h, left:left+w]
+            mask = np.full((h, w), 255, np.uint8)
+            mask[12:44, 12:46] = 0
+            score = float(cv2.matchTemplate(candidate, template, cv2.TM_CCOEFF_NORMED, mask=mask)[0, 0])
         if name == 'home_games_button' and score < entry['threshold'] and 'home_games_dxgi' in self.images:
             return self.match(frame, 'home_games_dxgi')
         if not np.isfinite(score) or score < entry['threshold']:
