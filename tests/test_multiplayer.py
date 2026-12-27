@@ -173,3 +173,18 @@ def test_difficulty_rejects_missing_or_ambiguous_selection():
     from daily.vision import selected_difficulty
     assert selected_difficulty(np.zeros((720, 1280, 3), np.uint8)) is None
     assert selected_difficulty(difficulty_frame(0) | difficulty_frame(3)) is None
+
+
+def test_multiplayer_closes_verified_rewards_once_between_result_pages():
+    scenes = iter(['auto', 'holowork_get', 'holowork_get', 'live_achievement', 'auto', 'rewards', 'replay'])
+    clicks, confirmed = [], []
+    nav = SimpleNamespace(observe=lambda: SimpleNamespace(scene=next(scenes)),
+                          inputs=SimpleNamespace(click=lambda *xy: clicks.append(xy), pause=lambda _: None),
+                          received_reward_button=lambda _: (600, 620, 80, 30),
+                          live_achievement_button=lambda _: (1000, 60, 40, 40))
+    runner = MultiplayerLiveRunner(nav, None)
+    runner.replay_button = lambda frame: True if frame.scene == 'replay' else None
+    runner.result_page = lambda frame: (frame.scene, SimpleNamespace(box=(1100, 640, 60, 30)))
+    assert runner.finish_result(confirmed.append).scene == 'replay'
+    assert len(confirmed) == 1
+    assert clicks == [(1130, 655), (640, 635), (1020, 80), (1130, 655)]

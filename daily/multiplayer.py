@@ -8,7 +8,7 @@ from .auto_deadline import AutoDeadline, CountdownObservation
 from .auto_supervisor import AutoGuardError
 from .contracts import TaskResult, TaskStatus
 from .guarded_click import GuardedClickError, LIVE_START_ROI
-from .inputs import Cancelled, InputFailure
+from .inputs import Cancelled, InputFailure, Inputs
 from .live import LiveControls, read_covered_next
 from .live_validation import LiveBlocked, LiveUnconfirmed, validate_live_start
 from .navigation import NavigationError, wait_for_frame
@@ -215,7 +215,9 @@ class MultiplayerLiveRunner:
         if len(buttons) != 1:
             return None, None
         button = buttons[0]
-        if exact(self.nav, frame, r'^獲得活動獎勵$', (660, 132, 205, 58)):
+        if exact(self.nav, frame, r'^獲得活動獎勵$', (660, 132, 205, 58)) or (
+                exact(self.nav, frame, r'^獲得活動獎勵$', (630, 174, 240, 58))
+                and exact(self.nav, frame, r'^SCORE$', (635, 119, 275, 62))):
             return 'event', button
         if exact(self.nav, frame, r'^成員\s*EXP(?:\s+[0-9]+)?$', (206, 112, 215, 60)):
             return 'member_exp', button
@@ -236,8 +238,21 @@ class MultiplayerLiveRunner:
         current = None
         clicked_at, retried = 0, False
         auto_proven = False
+        closed = set()
+        dialogs = {'holowork_get': 'received_reward_button', 'live_achievement': 'live_achievement_button',
+                   'live_rank_up': 'live_rank_up_button'}
         while time.monotonic() < deadline:
             frame = self.nav.observe()
+            if current is not None and frame.scene in dialogs:
+                if frame.scene not in closed:
+                    button = getattr(self.nav, dialogs[frame.scene])(frame)
+                    if button is not None:
+                        x, y, w, h = button
+                        self.nav.inputs.click(int(x+w/2), int(y+h/2))
+                        closed.add(frame.scene)
+                        deadline = time.monotonic() + 30
+                self.nav.inputs.pause(.15)
+                continue
             if self.replay_button(frame) is not None:
                 if not auto_proven:
                     raise NavigationError('未確認多人 AUTO LIVE 成績，已停在再玩一次選單')
@@ -253,11 +268,16 @@ class MultiplayerLiveRunner:
                         confirmed(frame)
                         auto_proven = True
                     current, retried = page, False
+                    closed.clear()
                     self.nav.inputs.click(*center(next_button))
+                    if isinstance(self.nav.inputs, Inputs):
+                        self.nav.inputs.clear_footer()
                     clicked_at = time.monotonic()
                     deadline = clicked_at + 30
                 elif page == current and not retried and time.monotonic() - clicked_at >= 4:
                     self.nav.inputs.click(*center(next_button))
+                    if isinstance(self.nav.inputs, Inputs):
+                        self.nav.inputs.clear_footer()
                     retried = True
             self.nav.inputs.pause(.12 if current is not None else .35)
         self.nav.save(frame, 'multi-live-settlement-timeout')
