@@ -79,6 +79,12 @@ class Inputs:
                 before_post()
             self.wait(self.controller.post_click(x, y))
 
+    def swipe(self, x, start, end, duration=650):
+        with self.cursor():
+            self.trace('swipe', x=x, start=start, end=end, duration=duration)
+            self.check()
+            self.wait(self.controller.post_swipe(x, start, x, end, duration))
+
     def clear_footer(self):
         with self.cursor():
             self.check()

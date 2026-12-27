@@ -117,4 +117,9 @@ From the bundle directory run `runtime\python\python.exe -I -B -X utf8 agent\sch
 
 Save the default profile first. Tasks run sequentially with the saved selections and parameters. Avoid concurrent runs. A scheduled queue cannot start twice for the same time. Check the records after partial completion and resume only unfinished tasks.
 
-Use `--park-role 彗星` instead of `--selected` to switch the park character by the exact short name on the visible grid. The program checks the preview, reopens the list to verify the saved character and returns home. This does not change the Live leader.
+The following verification modes run separately from `--selected`. Keep the game in the foreground.
+
+- `--park-catalog` scans the park list and records visible names without selecting anyone.
+- `--park-role 彗星` locates a short name by group and scrolling, checks the preview and reopens the list to confirm the saved character. The Live leader stays unchanged.
+- `--check-park-ui 彗星` also opens notifications, the minigame list, the Live portal and the multiplayer menu, then returns home.
+- `--live-leader "Bijou,Shiori"` switches leaders in solo setup, reopens the selection menu to verify each change and leaves the last selection active. Each leader loads a separate team that may be empty. The program does not fill teams or start a round in this mode.

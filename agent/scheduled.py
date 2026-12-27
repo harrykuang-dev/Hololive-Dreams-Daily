@@ -73,7 +73,7 @@ def game_window(find, launch, clock=time.monotonic, sleep=time.sleep):
     raise TimeoutError('Steam game window')
 
 
-def run(tasks, *, park_role=None):
+def run(tasks, *, park_role=None, live_leader=None):
     from maa.controller import Win32Controller
     from maa.define import MaaWin32InputMethodEnum as Input, MaaWin32ScreencapMethodEnum as Capture
     from maa.resource import Resource
@@ -89,6 +89,7 @@ def run(tasks, *, park_role=None):
     action = RunDailyTask()
     action.require_home = True
     action.park_role = park_role
+    action.live_leader = live_leader
     if not resource.register_custom_action('RunDailyTask', action):
         raise RuntimeError('Action')
     hwnd = game_window(Toolkit.find_desktop_windows, os.startfile)
@@ -122,6 +123,9 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--selected', action='store_true')
     mode.add_argument('--park-role')
+    mode.add_argument('--park-catalog', action='store_true')
+    mode.add_argument('--check-park-ui')
+    mode.add_argument('--live-leader')
     args = parser.parse_args()
     os.chdir(ROOT)
     data = ROOT / 'userdata'
@@ -136,7 +140,9 @@ def main():
         tasks = queue(ROOT, args.selected)
         if args.at and args.selected:
             claim_slot(data, args.at, datetime.now())
-        run(tasks, park_role=args.park_role)
+        run(tasks, park_role=':catalog' if args.park_catalog else (
+            ':check:' + args.check_park_ui if args.check_park_ui else args.park_role),
+            live_leader=args.live_leader)
 
 
 if __name__ == '__main__':

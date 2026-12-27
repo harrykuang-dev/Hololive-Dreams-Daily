@@ -892,30 +892,96 @@ class Navigator:
             x, y, _, _ = item.box
             if 245 < x < 550 and 527 <= y <= 554:
                 name = item.text.strip()
-                if name.endswith(role) or re.match(re.escape(role) + r'\s*[·・•‧.．]\s*\S+', name):
+                if role == '一' and name in {'轟', '轟一', '轟ー', '轟—'}:
+                    return any('ReGLOSS' in t.text and 250 < t.box[0] < 520 and 480 < t.box[1] < 530
+                               for t in labels)
+                if role == 'Iofi' and re.search(r'[Il]ofifteen$', name, re.I):
+                    return True
+                if (name.casefold().endswith(role.casefold())
+                        or re.match(re.escape(role) + r'(?:\s*[·・•‧.．]\s*|\s+)\S+', name, re.I)):
                     return True
         return False
 
     @staticmethod
     def park_role_position(labels, role):
-        matches = []
+        position = Navigator.park_grid(labels).get(role)
+        if position is None:
+            raise NavigationError('角色未在可見清單中唯一匹配')
+        return position
+
+    @staticmethod
+    def park_grid(labels):
+        grid = {}
+        duplicate = set()
         for item in labels:
             x, y, w, h = item.box
             cx, cy = x + w // 2, y + h // 2
-            if (item.text.strip() == role and 620 < cx < 1210
-                    and any(abs(cy - row) < 9 for row in (284, 451, 618))
-                    and any(abs(cx - col) < 14 for col in (666, 789, 912, 1034, 1157))):
-                matches.append((cx, cy - 77))
-        if len(matches) != 1:
-            raise NavigationError('角色未在可見清單中唯一匹配')
-        return matches[0]
+            if (227 < cy < 687 and 11 < h < 43 and 0 < w < 132
+                    and not item.text.lower().startswith(('hololive', 'dev_'))
+                    and not re.fullmatch(r'ID\d期生|Myth|Promise|Advent|ReGLOSS', item.text.strip(), re.I)
+                    and any(abs(cx - col) < 16 for col in (666, 789, 912, 1034, 1157))
+                    and not (cx > 970 and cy > 579)):
+                name = item.text.strip()
+                if name.casefold() == 'lofi':
+                    name = 'Iofi'
+                if name == '7eta':
+                    name = 'Zeta'
+                if name in grid:
+                    duplicate.add(name)
+                grid[name] = (cx, cy - 77)
+        for name in duplicate:
+            grid.pop(name)
+        if ('莉莉華' in grid and '螺鈿' in grid and abs(grid['莉莉華'][1] - grid['螺鈿'][1]) < 6
+                and any(t.text.strip() == 'ReGLOSS' and t.box[0] > 570 for t in labels)):
+            y = grid['莉莉華'][1]
+            grid.setdefault('奏', (666, y))
+            grid.setdefault('一', (1034, y))
+        return grid
+
+    def park_pages(self, labels):
+        seen = set()
+        for page in range(18):
+            grid = self.park_grid(labels)
+            if not grid:
+                raise NavigationError('無法核對角色清單')
+            key = tuple(sorted((name, y // 12) for name, (_, y) in grid.items()))
+            if key in seen:
+                return
+            seen.add(key)
+            self.recording.mark('park_page', page=page, grid=grid)
+            yield grid
+            self.inputs.swipe(850, 525, 335)
+            self.inputs.pause(.65)
+            labels = self.wait_park_roles()
 
     def change_park_role(self, role):
         labels = self.park_role_labels(self.capture_frame())
         if labels:
             self.inputs.key(0x1B, .08)
         labels = self.open_park_roles(self.wait_for({'home'}, timeout=150, startup=True))
-        position = self.park_role_position(labels, role)
+        if role == ':catalog':
+            for grid in self.park_pages(labels):
+                pass
+            self.inputs.key(0x1B, .08)
+            return self.wait_for({'home'}, timeout=15)
+        groups = {
+            'hololive ID': ('Risu', 'Moona', 'Iofi', 'Ollie', 'Anya', 'Reine', 'Zeta', 'Kaela', 'Kobo'),
+            'hololive EN': ('Calliope', 'Kiara', "Ina'nis", 'IRyS', 'Kronii', 'Baelz', 'Shiori',
+                            'Bijou', 'Nerissa', 'Fuwawa', 'Mococo'),
+            'DEV_IS': ('奏', '莉莉華', '螺鈿', '一')}
+        group = next((g for g, members in groups.items() if role in members), '全部')
+        tabs = [t for t in labels if t.text.strip() == group and t.box[0] < 180 and 180 < t.box[1] < 660]
+        if len(tabs) == 1 and role not in self.park_grid(labels):
+            x, y, w, h = tabs[0].box
+            self.inputs.click(x + w // 2, y + h // 2)
+            labels = self.wait_park_roles()
+        for grid in self.park_pages(labels):
+            matches = [pos for key, pos in grid.items() if key.casefold() == role.casefold()]
+            if len(matches) == 1:
+                position = matches[0]
+                break
+        else:
+            raise NavigationError('找不到可辨識的角色')
         if not self.park_role_selected(labels, role):
             self.inputs.click(*position)
             preview = self.wait_park_roles(role)

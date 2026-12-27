@@ -219,8 +219,15 @@ class RunDailyTask(CustomAction):
         if config.task == 'park_gifts':
             return self.run_park(navigator, config, progress)
         if config.task == 'connect':
-            if getattr(self, 'park_role', None):
-                observation = navigator.change_park_role(self.park_role)
+            if getattr(self, 'live_leader', None):
+                from .rotation import verify_leader
+                observation = verify_leader(navigator, self.live_leader)
+            elif getattr(self, 'park_role', None):
+                if self.park_role.startswith(':check:'):
+                    from .rotation import check_park_ui
+                    observation = check_park_ui(navigator, self.park_role[7:])
+                else:
+                    observation = navigator.change_park_role(self.park_role)
             elif getattr(self, 'require_home', False):
                 observation = navigator.wait_for({'home'}, timeout=150, startup=True)
             else:
