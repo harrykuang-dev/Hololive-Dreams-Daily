@@ -1,0 +1,61 @@
+from datetime import datetime, timedelta
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from agent.scheduled import ROOT, claim_slot, game_window, queue, wait_until
+from daily.navigation import Navigator, NavigationError, Observation
+
+
+def test_wait_rechecks_early_wake_and_does_not_delay_late_start():
+    sleeps = []
+    wait_until(610, iter([540, 570, 609, 610]).__next__, sleeps.append)
+    assert sleeps == [15, 15, 1]
+    wait_until(610, lambda: 611, lambda _: pytest.fail())
+
+
+def test_once_per_slot_and_no_rollover(tmp_path):
+    target = datetime.fromisoformat('2026-12-27T04:10:00+08:00')
+    claim_slot(tmp_path, target, target)
+    with pytest.raises(FileExistsError):
+        claim_slot(tmp_path, target, target + timedelta(seconds=1))
+    with pytest.raises(ValueError):
+        claim_slot(tmp_path, target, target + timedelta(days=1))
+
+
+def test_single_steam_launch_and_reuse():
+    calls = []
+    window = SimpleNamespace(class_name='UnityWndClass', window_name='hololive-Dreams', hwnd=12)
+    find = iter([[], [], [window]]).__next__
+    assert game_window(find, calls.append, sleep=lambda _: None) == 12
+    assert game_window(lambda: [window], calls.append) == 12
+    assert calls == ['steam://rungameid/4282500']
+    with pytest.raises(RuntimeError):
+        game_window(lambda: [window, window], calls.append)
+
+
+def test_saved_live_options(tmp_path):
+    directory = tmp_path / 'config/instances'
+    directory.mkdir(parents=True)
+    (tmp_path / 'interface.json').write_bytes((ROOT / 'interface.json').read_bytes())
+    rows = [{'name': 'fishing', 'default_check': False}]
+    for name in ('solo_live', 'multi_live'):
+        options = [{'name': name + '_' + key, 'data': {key: value}}
+                   for key, value in dict(rounds='1', multiplier='5', resource_budget='').items()]
+        options.append({'name': name + '_entry_only', 'index': 0})
+        rows.append(dict(name=name, default_check=True, option=options))
+    (directory / 'default.json').write_text(json.dumps(dict(TaskItems=rows)))
+    assert queue(tmp_path, False) == [('connect', {})]
+    tasks = queue(tmp_path, True)
+    assert [name for name, _ in tasks] == ['connect', 'solo_live', 'multi_live']
+    for name, values in tasks[1:]:
+        for key, expected in [('rounds', '1'), ('multiplier', '5'), ('entry_only', False)]:
+            assert values[f'DailyConfig_{name}_{key}']['custom_action_param'][key] == expected
+
+
+def test_startup_rejects_active_round():
+    nav = Navigator.__new__(Navigator)
+    nav.observe = lambda: Observation(None, 'multi_ready', 0)
+    with pytest.raises(NavigationError):
+        nav.wait_for({'home'}, startup=True, timeout=1)

@@ -313,7 +313,7 @@ class Navigator:
             self.recording.mark('evidence', scene=observation.scene, path=str(path))
         return str(path)
 
-    def wait_for(self, scenes, *, timeout=None, stable_for=.14) -> Observation:
+    def wait_for(self, scenes, *, timeout=None, stable_for=.14, startup=False) -> Observation:
         deadline = None if timeout is None else time.monotonic() + timeout
         stable_since = None
         last_scene = None
@@ -325,8 +325,28 @@ class Navigator:
         achievement_closed = False
         game_entered = set()
         update_confirmed = False
+        notice_closed = False
+        unknown_since = None
         while True:
             observation = self.observe()
+            if startup and 'home' in scenes:
+                if observation.scene not in {None, 'home', 'game_title', 'game_title_ready',
+                                              'game_title_loading', 'game_update', 'notifications',
+                                              'login_bonus_standard', 'login_reward', 'date_changed',
+                                              'expired_conversion', 'holowork_get', 'live_achievement'}:
+                    raise NavigationError(f'定時登入遇到其他畫面：{observation.scene}')
+                if observation.scene == 'notifications' and not notice_closed:
+                    self.inputs.key(0x1B, .08)
+                    notice_closed = True
+                    stable_since = last_scene = unknown_since = None
+                    continue
+                if observation.scene is not None:
+                    unknown_since = None
+                elif login_flow and not self._unknown_recovery_used:
+                    if unknown_since is None:
+                        unknown_since = time.monotonic()
+                    elif time.monotonic() - unknown_since >= 4 and not self.login_continuation_button(observation):
+                        observation = self._probe_unknown_home_overlay(observation)
             recovery = None
             bonus_key = None
             if observation.scene in {'login_bonus_standard', 'login_reward', 'expired_conversion'}:
@@ -366,7 +386,8 @@ class Navigator:
                 self.inputs.click(int(x+w/2), int(y+h/2))
                 if observation.scene in {'game_title_ready', 'game_update', 'login_reward', 'login_bonus_standard'} and isinstance(self.inputs, Inputs):
                     self.inputs.clear_footer()
-                login_flow |= observation.scene in {'game_title_ready', 'date_changed'}
+                login_flow |= observation.scene in {'game_title_ready', 'date_changed'} or (
+                    startup and observation.scene in {'game_title', 'login_bonus_standard', 'login_reward'})
                 date_acknowledged |= observation.scene == 'date_changed'
                 if bonus_key is not None:
                     bonus_acknowledged.add(bonus_key)
@@ -613,7 +634,9 @@ class Navigator:
         return tuple(buttons[0].box) if len(buttons) == 1 else None
 
     def game_title_ready_button(self, observation):
-        return self.game_title_button(observation, ready=True)
+        if self.game_title_button(observation, ready=True):
+            return (127, 575, 2, 2)
+        return None
 
     def text(self, observation: Observation, expected: str, roi=None, *, only_rec=False):
         # This is recognition only. The OCR pipeline has no input action.

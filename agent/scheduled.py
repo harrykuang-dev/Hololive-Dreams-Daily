@@ -1,0 +1,140 @@
+import argparse
+from datetime import datetime
+import json
+import os
+from pathlib import Path
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from daily.contracts import TaskConfig
+from daily.calendar import game_day
+from daily.settings import defaults, setting_node
+
+
+def wait_until(target, clock=time.time, sleep=time.sleep):
+    while (remaining := target - clock()) > 0:
+        sleep(min(remaining, 15))
+
+
+def queue(root, selected):
+    if not selected:
+        return [('connect', {})]
+    config = json.loads((root / 'config/instances/default.json').read_text(encoding='utf-8-sig'))
+    interface = json.loads((root / 'interface.json').read_text(encoding='utf-8'))
+    result = [('connect', {})]
+    seen = {'connect'}
+    for row in config['TaskItems']:
+        if row.get('default_check') is not True or row['name'] == 'connect':
+            continue
+        name = row['name']
+        if name in seen:
+            raise ValueError(name)
+        seen.add(name)
+        fields = defaults(name)
+        values = {}
+        for option in row['option']:
+            key = option['name']
+            spec = interface['option'][key]
+            field = key.removeprefix(name + '_')
+            if key != name + '_' + field or field not in fields or field in values:
+                raise ValueError(key)
+            if spec['type'] == 'input':
+                values[field] = option['data'][field]
+            else:
+                index = option['index']
+                if type(index) is not int or index < 0:
+                    raise ValueError(key)
+                node = spec['cases'][index]['pipeline_override'][setting_node(name, field)]
+                values[field] = node['custom_action_param'][field]
+        if fields.keys() != values.keys():
+            raise ValueError(name)
+        TaskConfig.parse(dict(task=name, **values))
+        result.append((name, {setting_node(name, k): {'custom_action_param': {k: v}}
+                              for k, v in values.items()}))
+    return result
+
+
+def game_window(find, launch, clock=time.monotonic, sleep=time.sleep):
+    deadline = clock() + 180
+    launched = False
+    while clock() < deadline:
+        matches = [w for w in find() if w.class_name == 'UnityWndClass' and w.window_name == 'hololive-Dreams']
+        if len(matches) > 1:
+            raise RuntimeError('Multiple game windows')
+        if matches:
+            return matches[0].hwnd
+        if not launched:
+            launch('steam://rungameid/4282500')
+            launched = True
+        sleep(1)
+    raise TimeoutError('Steam game window')
+
+
+def run(tasks):
+    from maa.controller import Win32Controller
+    from maa.define import MaaWin32InputMethodEnum as Input, MaaWin32ScreencapMethodEnum as Capture
+    from maa.resource import Resource
+    from maa.tasker import Tasker
+    from maa.toolkit import Toolkit
+    from daily.actions import RunDailyTask
+    from daily.watchdog_launcher import DesktopWatchdogLauncher
+
+    Toolkit.init_option(str(ROOT / 'userdata/scheduled'))
+    resource = Resource()
+    if not resource.post_bundle(str(ROOT / 'resource')).wait().succeeded:
+        raise RuntimeError('Resource')
+    action = RunDailyTask()
+    action.require_home = True
+    if not resource.register_custom_action('RunDailyTask', action):
+        raise RuntimeError('Action')
+    hwnd = game_window(Toolkit.find_desktop_windows, os.startfile)
+    controller = Win32Controller(hwnd, Capture.Foreground, Input.Seize, Input.Seize)
+    tasker = Tasker()
+    if not controller.post_connection().wait().succeeded or not tasker.bind(resource, controller):
+        raise RuntimeError('Connection')
+    launcher = DesktopWatchdogLauncher(ROOT, Path(sys.executable).with_name('python.exe'))
+    try:
+        os.environ.update(launcher.environment())
+        for name, override in tasks:
+            print(datetime.now().isoformat(), name, flush=True)
+            if not tasker.post_task('Daily_' + name, override).wait().succeeded:
+                raise RuntimeError(name)
+    finally:
+        launcher.close()
+
+
+def claim_slot(data, target, now):
+    if game_day(target.astimezone()) != game_day(now.astimezone()):
+        raise ValueError('Expired game day')
+    marker = data / 'schedule' / str(int(target.timestamp()))
+    marker.parent.mkdir(exist_ok=True)
+    marker.touch(exist_ok=False)
+
+
+def main():
+    import msvcrt
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--at', type=datetime.fromisoformat)
+    parser.add_argument('--selected', action='store_true')
+    args = parser.parse_args()
+    os.chdir(ROOT)
+    data = ROOT / 'userdata'
+    data.mkdir(exist_ok=True)
+    with (data / 'scheduled.lock').open('a+b') as lock:
+        lock.seek(0)
+        msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        if args.at:
+            print('Waiting', args.at.isoformat(), flush=True)
+            wait_until(args.at.timestamp())
+        print('Starting', datetime.now().isoformat(), flush=True)
+        tasks = queue(ROOT, args.selected)
+        if args.at and args.selected:
+            claim_slot(data, args.at, datetime.now())
+        run(tasks)
+
+
+if __name__ == '__main__':
+    main()

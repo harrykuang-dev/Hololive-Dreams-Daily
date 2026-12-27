@@ -311,7 +311,7 @@ def test_ready_title_ocr_spacing(label, accepted):
     navigator = Navigator.__new__(Navigator)
     navigator.game_title_header = lambda obs: True
     navigator.text = lambda obs, expected, roi: [SimpleNamespace(text=label, box=(551, 645, 173, 37))]
-    assert (navigator.game_title_ready_button(None) is not None) == accepted
+    assert navigator.game_title_ready_button(None) == ((127, 575, 2, 2) if accepted else None)
 
 
 @pytest.mark.parametrize('title,hint,accepted', [

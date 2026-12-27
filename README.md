@@ -110,3 +110,9 @@ The Jump Rope worker requests a separate parent authorization for each round aft
 
 Cooking model preparation uses the pinned `models-manifest.json`. Run `tools/prepare_cooking_models.py --source <directory-containing-models>` to verify every file before copying it into the ignored module asset directory. The isolated interpreter can install `requirements-modules-cooking.txt` and run `tools/check_cooking_runtime.py`. Ten cached model files matched the manifest; DirectML warmup of the four selected models and inference on three recording frames passed without game input. Each gameplay worker accepts one separately authorized round after warmup and capture readiness, and requires a natural end with stable result digits. Cancellation and parent loss set the upstream stop file.
 
+
+## Scheduled startup
+
+From the bundle directory run `runtime\python\python.exe -I -B -X utf8 agent\scheduled.py --at 2027-01-01T04:10:00+08:00 --selected` with the intended date and time. This is a one-time foreground run. Keep the process and desktop available. Omit `--at` to start immediately or omit `--selected` to connect to the home screen only. The program opens the game through Steam when needed and taps the start screen at 10% from the left and 80% from the top.
+
+Save the default profile first. Tasks run sequentially with the saved selections and parameters. Avoid concurrent runs. A scheduled queue cannot start twice for the same time. Check the records after partial completion and resume only unfinished tasks.

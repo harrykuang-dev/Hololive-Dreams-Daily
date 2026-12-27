@@ -219,7 +219,10 @@ class RunDailyTask(CustomAction):
         if config.task == 'park_gifts':
             return self.run_park(navigator, config, progress)
         if config.task == 'connect':
-            observation, _ = wait_for_frame(navigator, lambda frame: frame.scene)
+            if getattr(self, 'require_home', False):
+                observation = navigator.wait_for({'home'}, timeout=150, startup=True)
+            else:
+                observation, _ = wait_for_frame(navigator, lambda frame: frame.scene)
             evidence = navigator.save(observation, 'connected')
             return TaskResult(TaskStatus.COMPLETE, f'已確認畫面：{observation.scene}', evidence=evidence)
         if config.task == 'puka_puka':
