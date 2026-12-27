@@ -548,3 +548,15 @@ def test_title_loading_waits_for_park_without_a_blank_click(monkeypatch):
     monkeypatch.setattr(navigation.time, 'sleep', lambda seconds: None)
     assert navigator.to_home().scene == 'home'
     assert not clicks
+
+@pytest.mark.parametrize('footer,accepted', [('點擊繼續', True), ('購買', False)])
+def test_login_title_with_only_compact_footer(footer, accepted):
+    nav = Navigator.__new__(Navigator)
+    def text(frame, expected, roi, **kwargs):
+        if roi[1] == 30:
+            return [SimpleNamespace(text='登入獎勵')]
+        if roi == (589, 627, 103, 30) and kwargs.get('only_rec'):
+            return [SimpleNamespace(text=footer)]
+        return []
+    nav.text = text
+    assert bool(nav.login_reward_button(Observation(None, None, 0))) == accepted

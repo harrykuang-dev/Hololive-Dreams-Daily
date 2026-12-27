@@ -528,7 +528,12 @@ class Navigator:
             footer = (589, 627, 103, 30)
             hints = self.text(observation, '^點擊繼續$', footer, only_rec=True)
             return footer if len(hints) == 1 and hints[0].text.strip() == '點擊繼續' else None
-        return self.login_continuation_button(observation)
+        button = self.login_continuation_button(observation)
+        if button:
+            return button
+        footer = (589, 627, 103, 30)
+        hints = self.text(observation, '^點擊繼續$', footer, only_rec=True)
+        return footer if len(hints) == 1 and hints[0].text.strip() == '點擊繼續' else None
 
     def login_reward_deadline(self, observation):
         expected = r'^[●◷Q]?\s*\d{4}/\d{1,2}/\d{1,2}\s*\d{1,2}:\d{2}$'
