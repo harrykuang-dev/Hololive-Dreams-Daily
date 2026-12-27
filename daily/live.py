@@ -51,6 +51,10 @@ def read_covered_next(nav, frame):
 
 
 def live_start_buttons(nav, observation):
+    if observation.scene == 'solo_setup' and getattr(observation, 'image', None) is not None:
+        label = observation.image[642:666, 1095:1170]
+        if label.shape != (24, 75, 3) or np.mean(label.min(axis=2) >= 235) < .05:
+            return []
     buttons = nav.text(observation, '決定$', LIVE_START_ROI)
     if buttons or observation.scene != 'solo_setup':
         return buttons
