@@ -152,7 +152,16 @@ def test_solo_cost_reads_only_the_confined_numeric_field(texts, cost):
         return [SimpleNamespace(text=value) for value in texts]
     nav = SimpleNamespace(text=text)
     assert read_setup_cost(nav, SimpleNamespace(scene='solo_setup')) == cost
-    assert calls == [(840, 586, 72, 37)]
+    assert calls == [(840, 586, 72, 37)] + ([] if texts else [(847, 586, 50, 39)])
+
+
+@pytest.mark.parametrize('compact,digit,cost', [('×1', '1', 1), ('×1', '10', None), ('1', '1', None)])
+def test_solo_one_requires_both_compact_reads(compact, digit, cost):
+    def text(frame, expected, roi):
+        if roi == (840, 586, 72, 37):
+            return []
+        return [SimpleNamespace(text=compact if roi == (847, 586, 50, 39) else digit)]
+    assert read_setup_cost(SimpleNamespace(text=text), SimpleNamespace(scene='solo_setup')) == cost
 
 
 @pytest.mark.parametrize('labels,timer', [(['30'], 30), (['0'], 0), (['8'], 8),

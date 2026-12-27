@@ -47,6 +47,12 @@ def read_setup_cost(nav, observation, *, multiplayer=False):
         # This box ends before the separate gift/reward multiplier. The text
         # detector can omit the leading multiplication sign at higher costs.
         items = nav.text(observation, r'^[×xX]?\s*[0-9]{1,2}$', (840, 586, 72, 37))
+        if not items:
+            compact = nav.text(observation, '^[×xX]1$', (847, 586, 50, 39))
+            if len(compact) == 1 and compact[0].text in ('×1', 'x1', 'X1'):
+                digit = nav.text(observation, '^1$', (867, 586, 31, 38))
+                if len(digit) == 1 and digit[0].text == '1':
+                    return 1
         values = [match[1] for item in items if
                   (match := re.fullmatch(r'[×xX]?\s*([0-9]{1,2})', item.text.strip()))]
         return int(values[0]) if len(values) == 1 else None
@@ -200,7 +206,13 @@ class EnergySettings:
                                     resource=selection.resource.__dict__, evidence=evidence)
         target_scene = {'solo_live': 'solo_setup', 'cooking': 'cooking_setup', 'jump_rope': 'jump_setup'}[task]
         setup = self.nav.click_text('energy_settings', '決定$', target_scene, roi=(970, 625, 240, 75))
+        attempts = 0
         def read_setup(frame):
+            nonlocal attempts
+            attempts += 1
+            if attempts > 24:
+                self.nav.save(frame, 'energy-cost-unconfirmed')
+                raise NavigationError('設定後讀不到實際消耗，未開局')
             if frame.scene != target_scene:
                 return None
             displayed = read_setup_cost(self.nav, frame)
