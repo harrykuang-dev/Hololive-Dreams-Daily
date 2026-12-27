@@ -50,6 +50,13 @@ def read_covered_next(nav, frame):
     return []
 
 
+def live_start_buttons(nav, observation):
+    buttons = nav.text(observation, '決定$', LIVE_START_ROI)
+    if buttons or observation.scene != 'solo_setup':
+        return buttons
+    return nav.text(observation, '^決定$', (1125, 640, 49, 30), only_rec=True)
+
+
 class LiveControls:
     def __init__(self, navigator):
         self.nav = navigator
@@ -105,7 +112,7 @@ class LiveControls:
             raise LiveUnconfirmed('尚未確認 Live 開始畫面')
         if expected == 'solo_setup' and empty_live_team(getattr(observation, 'image', None)):
             raise LiveBlocked('目前隊伍的五個卡位均為空，未開始演出')
-        buttons = self.nav.text(observation, '決定$', LIVE_START_ROI)
+        buttons = live_start_buttons(self.nav, observation)
         if len(buttons) != 1:
             raise LiveUnconfirmed('無法唯一確認 Live 決定按鈕')
         state = self.read(observation)

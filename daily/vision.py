@@ -119,16 +119,29 @@ class Vision:
             score = float(cv2.matchTemplate(candidate, template, cv2.TM_CCOEFF_NORMED, mask=mask)[0, 0])
         if name == 'home_games_button' and score < entry['threshold'] and 'home_games_dxgi' in self.images:
             return self.match(frame, 'home_games_dxgi')
-        if not np.isfinite(score) or score < entry['threshold']:
-            return None
         if name in {'solo_auto_on', 'multi_auto_on'}:
             left, top = location
             switch = search[top:top+h, left:left+w]
             knob = switch[12:29, 48:65]
             track = switch[9:32, 10:32]
-            if (np.mean(knob.min(2) > 218) < .90 or
-                    np.mean((track.max(2) - track.min(2)) > 55) < .55):
+            if not np.isfinite(score) or np.mean(knob.min(2) > 218) < .90:
                 return None
+            saturated = np.mean((track.max(2) - track.min(2)) > 55) >= .55
+            if not saturated or score < entry['threshold']:
+                if name != 'solo_auto_on' or score < .88:
+                    return None
+                color = np.median(track, axis=(0, 1))
+                leader = np.median(frame[500:510, 170:180], axis=(0, 1))
+                if color.max() < 32 or np.max(np.abs(color-leader)) > 12:
+                    return None
+                mask = np.ones((h, w), np.uint8)
+                mask[6:35, 6:35] = 0
+                score = float(cv2.matchTemplate(switch.min(2), template.min(2),
+                                                cv2.TM_CCOEFF_NORMED, mask=mask)[0, 0])
+                if score < .95:
+                    return None
+        if not np.isfinite(score) or score < entry['threshold']:
+            return None
         return Match(name, score, (x0+location[0], y0+location[1], w, h))
 
     def toolbar_icons(self, frame):
