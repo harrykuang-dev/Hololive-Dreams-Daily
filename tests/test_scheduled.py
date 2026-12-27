@@ -69,6 +69,9 @@ def test_role_grid_needs_unique_name_and_preview():
             Navigator.park_role_position(labels, '彗星')
     assert not Navigator.park_role_selected([label], '彗星')
     assert Navigator.park_role_selected([SimpleNamespace(text='星街彗星', box=(380, 534, 80, 25))], '彗星')
+    for name in ('亞綺・羅森塔爾', '亞綺 · 羅森塔爾', '亞綺.羅森塔爾'):
+        assert Navigator.park_role_selected([SimpleNamespace(text=name, box=(340, 534, 150, 25))], '亞綺')
+    assert not Navigator.park_role_selected([SimpleNamespace(text='亞綺其他', box=(340, 534, 150, 25))], '亞綺')
 
 
 @pytest.mark.parametrize('scene,count', [('song_select', 2), ('home', 1), (None, 1), ('multi_ready', 1)])

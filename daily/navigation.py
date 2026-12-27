@@ -883,12 +883,18 @@ class Navigator:
                 self.save(frame, 'park-roles')
                 return labels
             stable = False
+        self.save(frame, 'park-role-unconfirmed')
         raise NavigationError('未確認樂園角色選單或角色名稱')
 
     @staticmethod
     def park_role_selected(labels, role):
-        return any(245 < t.box[0] < 550 and 527 <= t.box[1] <= 554
-                   and t.text.strip().endswith(role) for t in labels)
+        for item in labels:
+            x, y, _, _ = item.box
+            if 245 < x < 550 and 527 <= y <= 554:
+                name = item.text.strip()
+                if name.endswith(role) or re.match(re.escape(role) + r'\s*[·・•‧.．]\s*\S+', name):
+                    return True
+        return False
 
     @staticmethod
     def park_role_position(labels, role):
