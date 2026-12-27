@@ -130,7 +130,8 @@ def locate(nav, labels, name):
             grid = leader_grid(labels)
             if name.casefold() in grid:
                 return grid[name.casefold()]
-            key = tuple(sorted({(round(x / 138), round(y / 50)) for x, y in grid.values()}))
+            key = tuple(sorted((label, round(x / 138), round(y / 50))
+                               for label, (x, y) in grid.items()))
             if key in seen:
                 break
             seen.add(key)
