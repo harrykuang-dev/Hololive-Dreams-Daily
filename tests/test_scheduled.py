@@ -59,3 +59,35 @@ def test_startup_rejects_active_round():
     nav.observe = lambda: Observation(None, 'multi_ready', 0)
     with pytest.raises(NavigationError):
         nav.wait_for({'home'}, startup=True, timeout=1)
+
+
+def test_role_grid_needs_unique_name_and_preview():
+    label = SimpleNamespace(text='彗星', box=(1134, 270, 44, 26))
+    assert Navigator.park_role_position([label], '彗星') == (1156, 206)
+    for labels in ([], [label, label], [SimpleNamespace(text='彗星', box=(1134, 630, 44, 26))]):
+        with pytest.raises(NavigationError):
+            Navigator.park_role_position(labels, '彗星')
+    assert not Navigator.park_role_selected([label], '彗星')
+    assert Navigator.park_role_selected([SimpleNamespace(text='星街彗星', box=(380, 534, 80, 25))], '彗星')
+
+
+@pytest.mark.parametrize('scene,count', [('song_select', 2), ('home', 1), (None, 1), ('multi_ready', 1)])
+def test_menu_retry_only_on_same_screen(scene, count):
+    nav = Navigator.__new__(Navigator)
+    clicks = []
+    nav.inputs = SimpleNamespace(click=lambda *args: clicks.append(args))
+    nav.observe = lambda: Observation(None, scene, 0)
+    calls = iter([False, True])
+
+    def wait(*args, **kwargs):
+        if not next(calls):
+            raise NavigationError('timeout')
+        return Observation(None, 'home', 1)
+
+    nav.wait_for = wait
+    if scene == 'multi_ready':
+        with pytest.raises(NavigationError):
+            nav.leave_menu('song_select', {'home'})
+    else:
+        assert nav.leave_menu('song_select', {'home'}).scene == 'home'
+    assert clicks == [(1223, 55)] * count

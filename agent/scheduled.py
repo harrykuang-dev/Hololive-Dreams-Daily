@@ -73,7 +73,7 @@ def game_window(find, launch, clock=time.monotonic, sleep=time.sleep):
     raise TimeoutError('Steam game window')
 
 
-def run(tasks):
+def run(tasks, *, park_role=None):
     from maa.controller import Win32Controller
     from maa.define import MaaWin32InputMethodEnum as Input, MaaWin32ScreencapMethodEnum as Capture
     from maa.resource import Resource
@@ -88,6 +88,7 @@ def run(tasks):
         raise RuntimeError('Resource')
     action = RunDailyTask()
     action.require_home = True
+    action.park_role = park_role
     if not resource.register_custom_action('RunDailyTask', action):
         raise RuntimeError('Action')
     hwnd = game_window(Toolkit.find_desktop_windows, os.startfile)
@@ -118,7 +119,9 @@ def main():
     import msvcrt
     parser = argparse.ArgumentParser()
     parser.add_argument('--at', type=datetime.fromisoformat)
-    parser.add_argument('--selected', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--selected', action='store_true')
+    mode.add_argument('--park-role')
     args = parser.parse_args()
     os.chdir(ROOT)
     data = ROOT / 'userdata'
@@ -133,7 +136,7 @@ def main():
         tasks = queue(ROOT, args.selected)
         if args.at and args.selected:
             claim_slot(data, args.at, datetime.now())
-        run(tasks)
+        run(tasks, park_role=args.park_role)
 
 
 if __name__ == '__main__':

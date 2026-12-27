@@ -330,6 +330,16 @@ class Navigator:
         while True:
             observation = self.observe()
             if startup and 'home' in scenes:
+                back = {'multi_portal': 'live_portal', 'solo_setup': 'song_select',
+                        'song_select': 'live_portal', 'live_portal': 'home',
+                        'minigame_portal': 'home', 'main_menu': 'home'}
+                if observation.scene in back:
+                    for _ in range(3):
+                        expected = back[observation.scene]
+                        observation = self.leave_menu(observation.scene, {expected, 'home'})
+                        if observation.scene == 'home':
+                            return observation
+                    raise NavigationError('無法從選單返回樂園')
                 if observation.scene not in {None, 'home', 'game_title', 'game_title_ready',
                                               'game_title_loading', 'game_update', 'notifications',
                                               'login_bonus_standard', 'login_reward', 'date_changed',
@@ -693,6 +703,18 @@ class Navigator:
                 break
         return observation
 
+    def leave_menu(self, source, destinations):
+        self.inputs.click(1223, 55)
+        try:
+            return self.wait_for(destinations, timeout=3, stable_for=.45)
+        except NavigationError:
+            frame = self.observe()
+            if frame.scene == source:
+                self.inputs.click(1223, 55)
+            elif frame.scene and frame.scene not in destinations:
+                raise
+            return self.wait_for(destinations, timeout=12, stable_for=.45)
+
     def to_home(self):
         observation = self.observe()
         if observation.scene is None and (close := self.high_low_idle_table(observation)):
@@ -769,6 +791,9 @@ class Navigator:
             if observation.scene in {'cooking_setup', 'jump_setup', 'raft_setup', 'gifts'}:
                 # These pages can also close directly to the park.
                 destinations.add('home')
+            if observation.scene in {'solo_setup', 'song_select', 'multi_portal'}:
+                observation = self.leave_menu(observation.scene, destinations)
+                continue
             self.inputs.click(1223, 55)
             if observation.scene == 'gifts':
                 try:
@@ -829,6 +854,78 @@ class Navigator:
     def to_live_portal(self):
         self.to_home()
         return self.click_text('home', '^Live$', 'live_portal', roi=(730, 10, 380, 100))
+
+    def park_role_labels(self, frame):
+        labels = self.text(frame, '.+', (0, 0, 1280, 720))
+        if (any(t.text.strip() == 'holomem' and t.box[0] < 200 and t.box[1] < 90 for t in labels)
+                and any('已解鎖' in t.text and t.box[1] < 90 for t in labels)
+                and any(t.text.strip() == '個人檔案' and t.box[1] > 600 for t in labels)):
+            return labels
+        return []
+
+    def open_park_roles(self, home):
+        if home.scene != 'home' or len(self.vision.toolbar_icons(home.image)) < 2:
+            raise NavigationError('未確認樂園工具列')
+        self.inputs.click(234, 213)
+        return self.wait_park_roles()
+
+    def wait_park_roles(self, role=None):
+        deadline = time.monotonic() + 10
+        stable = False
+        while time.monotonic() < deadline:
+            self.inputs.pause(.4)
+            frame = self.capture_frame()
+            labels = self.park_role_labels(frame)
+            if labels and (role is None or self.park_role_selected(labels, role)):
+                if not stable:
+                    stable = True
+                    continue
+                self.save(frame, 'park-roles')
+                return labels
+            stable = False
+        raise NavigationError('未確認樂園角色選單或角色名稱')
+
+    @staticmethod
+    def park_role_selected(labels, role):
+        return any(245 < t.box[0] < 550 and 527 <= t.box[1] <= 554
+                   and t.text.strip().endswith(role) for t in labels)
+
+    @staticmethod
+    def park_role_position(labels, role):
+        matches = []
+        for item in labels:
+            x, y, w, h = item.box
+            cx, cy = x + w // 2, y + h // 2
+            if (item.text.strip() == role and 620 < cx < 1210
+                    and any(abs(cy - row) < 9 for row in (284, 451, 618))
+                    and any(abs(cx - col) < 14 for col in (666, 789, 912, 1034, 1157))):
+                matches.append((cx, cy - 77))
+        if len(matches) != 1:
+            raise NavigationError('角色未在可見清單中唯一匹配')
+        return matches[0]
+
+    def change_park_role(self, role):
+        labels = self.park_role_labels(self.capture_frame())
+        if labels:
+            self.inputs.key(0x1B, .08)
+        labels = self.open_park_roles(self.wait_for({'home'}, timeout=150, startup=True))
+        position = self.park_role_position(labels, role)
+        if not self.park_role_selected(labels, role):
+            self.inputs.click(*position)
+            preview = self.wait_park_roles(role)
+            confirms = [t for t in preview if t.text.strip().endswith('決定')
+                        and 1030 < t.box[0] < 1140 and 610 < t.box[1] < 650]
+            if len(confirms) != 1:
+                raise NavigationError('未確認樂園角色決定按鈕')
+            self.inputs.click(1105, 638)
+            labels = self.open_park_roles(self.wait_for({'home'}, timeout=25))
+            if not self.park_role_selected(labels, role):
+                raise NavigationError('重新開啟後角色不符')
+        self.inputs.key(0x1B, .08)
+        home = self.wait_for({'home'}, timeout=15)
+        if self.recording:
+            self.recording.mark('park_role_verified', role=role)
+        return home
 
     def to_multi_portal(self):
         if self.observe().scene == 'multi_portal':
