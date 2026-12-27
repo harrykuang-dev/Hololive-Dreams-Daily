@@ -123,19 +123,25 @@ class RewardsRunner:
                 raise NavigationError(f'無法確認 {page} 頁籤或領取狀態，未點擊領取')
             self.nav.inputs.pause(.08)
 
-    def collect(self, page):
+    def achievement_count(self, view):
+        hits = self.nav.text(view.observation, '^[0-9]{1,6}$', (1065, 32, 82, 41), only_rec=True)
+        return int(hits[0].text) if len(hits) == 1 else None
+
+    def collect(self, page, *, remaining_batches=3):
         view = self.stable(page)
         if view.state == 'empty':
             self.nav.save(view.observation, page+'-nothing-to-claim')
             return
         self.progress(TaskResult(TaskStatus.RUNNING, f'領取 {page} 可用獎勵',
                                  self.claimed, pending_round=True))
+        before = self.achievement_count(view) if page == 'achievements' else None
         self.nav.save(view.observation, page+'-before-claim')
         x, y, w, h = view.button
         self.nav.inputs.click(int(x+w/2), int(y+h/2))  # Never retry a claim.
         deadline = time.monotonic()+25
         close_count, next_close = 0, 0
         empty_since = None
+        candidate = None
         while True:
             view = self.read()
             if view.state == 'get' and close_count < 3 and time.monotonic() >= next_close:
@@ -148,6 +154,18 @@ class RewardsRunner:
                     close_count += 1
                     next_close = time.monotonic()+2
             now = time.monotonic()
+            if (before is not None and remaining_batches and close_count and now >= next_close
+                    and view.page == page and view.state == 'claimable'):
+                count = self.achievement_count(view)
+                if count is None or count <= before:
+                    candidate = None
+                elif candidate is None or candidate[0] != count:
+                    candidate = (count, now)
+                elif now - candidate[1] >= .5:
+                    self.nav.save(view.observation, 'achievements-next-batch')
+                    return self.collect(page, remaining_batches=remaining_batches-1)
+            else:
+                candidate = None
             if view.page != page or view.state != 'empty':
                 empty_since = None
             elif empty_since is None:

@@ -12,6 +12,7 @@ def play(bot, strategy, *, cancelled, publish, verify_window):
 
     mode = {'conservative': 'legacy', 'aggressive': 'phased', 'single': 'legacy'}[strategy]
     single = strategy == 'single'
+    stop_betting = time.monotonic() + 1620
     settled = False
     betting = False
     guessing = False
@@ -54,13 +55,18 @@ def play(bot, strategy, *, cancelled, publish, verify_window):
             raise RuntimeError('High & Low game day changed during play')
         if kind == 'state':
             guessing = values.get('state') == 'HIGH_LOW'
+            if not single and values.get('state') == 'START_BET' and settled:
+                if time.monotonic() >= stop_betting:
+                    reason = 'time_budget'
+                    raise HandComplete
+                settled = False
         if single and kind == 'state':
             betting = values.get('state') == 'START_BET'
             if betting and settled:
                 reason = 'single'
                 raise HandComplete
-        if single and kind in ('credit', 'failed'):
-            if not wagered or settled:
+        if kind in ('credit', 'failed'):
+            if single and (not wagered or settled):
                 raise RuntimeError('Unexpected High & Low settlement')
             settled = True
         if kind == 'stats':

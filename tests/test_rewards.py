@@ -11,6 +11,7 @@ from daily.navigation import NavigationError
 def make_runner(monkeypatch, views):
     clicks, progress = [], []
     nav = SimpleNamespace(
+        text=lambda *a, **kw: [],
         inputs=SimpleNamespace(click=lambda *xy: clicks.append(xy), pause=lambda _: None),
         save=lambda *args: 'evidence.png',
         received_reward_button=lambda observation: (600, 650, 100, 30))
@@ -91,3 +92,14 @@ def test_delayed_get_interrupts_transient_empty_claim_page(monkeypatch):
     runner.collect('achievements')
     assert clicks == [(1075, 635), (650, 665)]
     assert runner.claimed == 1 and not progress[-1].pending_round
+
+
+@pytest.mark.parametrize('total', [3554, 3563, None])
+def test_next_achievement_batch_needs_proven_progress(monkeypatch, total):
+    page = view('achievements')
+    first = view('achievements')
+    runner, clicks, _ = make_runner(monkeypatch, [first]*4 + [view(None, 'get')]*2 + [page]*16
+                                   + [view('achievements', 'empty')]*8)
+    runner.achievement_count = lambda v: 3554 if v is first else total
+    runner.collect('achievements')
+    assert clicks.count((1075, 635)) == (2 if total == 3563 else 1)

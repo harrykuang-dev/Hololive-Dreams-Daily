@@ -34,7 +34,9 @@ def test_each_multiplayer_rematch_requires_fresh_watchdog_and_auto_result(monkey
         now += 1.8 if classify else .05
         return SimpleNamespace(scene=pages.popleft(), captured_at=captured_at, image=difficulty_frame())
 
+    monkeypatch.setattr('daily.multiplayer.read_setup_cost', lambda *_: 3)
     nav = SimpleNamespace(
+        to_solo_setup=lambda: SimpleNamespace(scene='solo_setup'),
         to_multi_portal=lambda: SimpleNamespace(scene='portal'),
         observe=lambda **kw: capture(classify=not kw.get("multiplayer")), capture_frame=capture,
         inputs=SimpleNamespace(pause=lambda _: None, click=lambda *_: events.append('next')),
@@ -103,7 +105,7 @@ def test_each_multiplayer_rematch_requires_fresh_watchdog_and_auto_result(monkey
 
 def test_insufficient_multiplayer_energy_skips_before_match(monkeypatch):
     frame = SimpleNamespace(scene='multi_portal', captured_at=time.monotonic())
-    nav = SimpleNamespace(to_multi_portal=lambda: frame, observe=lambda: frame)
+    nav = SimpleNamespace(to_solo_setup=lambda: frame)
     guard = SimpleNamespace(prepare=lambda: None, close=lambda: None)
     monkeypatch.setattr('daily.multiplayer.read_energy_balance', lambda *_: ResourceObservation(1, 10))
     result = MultiplayerLiveRunner(nav, lambda: guard).run(TaskConfig('multi_live', rounds=2, multiplier=5))
@@ -188,3 +190,14 @@ def test_multiplayer_closes_verified_rewards_once_between_result_pages():
     assert runner.finish_result(confirmed.append).scene == 'replay'
     assert len(confirmed) == 1
     assert clicks == [(1130, 655), (640, 635), (1020, 80), (1130, 655)]
+
+
+def test_set_shared_energy_before_match(monkeypatch):
+    calls = []
+    nav = SimpleNamespace(to_solo_setup=lambda: object())
+    monkeypatch.setattr('daily.multiplayer.read_energy_balance', lambda *_: ResourceObservation(3, 10))
+    monkeypatch.setattr('daily.multiplayer.read_setup_cost', lambda *_: 2)
+    monkeypatch.setattr('daily.multiplayer.EnergySettings.configure',
+                        lambda self, *args, **kw: calls.append((args, kw)))
+    MultiplayerLiveRunner(nav, None).prepare_energy(TaskConfig('multi_live', multiplier=3), 3)
+    assert calls == [(('solo_live', 3, 3), {'required_cost': 3})]

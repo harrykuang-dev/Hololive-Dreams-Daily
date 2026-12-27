@@ -12,7 +12,7 @@ from .inputs import Cancelled, InputFailure, Inputs
 from .live import LiveControls, read_covered_next
 from .live_validation import LiveBlocked, LiveUnconfirmed, validate_live_start
 from .navigation import NavigationError, wait_for_frame
-from .resources import ResourceUnavailable, read_energy_balance
+from .resources import EnergySettings, ResourceUnavailable, read_energy_balance, read_setup_cost
 from .vision import DIFFICULTY_CENTERS, selected_difficulty
 
 
@@ -55,12 +55,22 @@ class MultiplayerLiveRunner:
         self.nav, self.supervisor, self.progress = navigator, supervisor, progress
         self.controls = LiveControls(navigator)
 
+    def prepare_energy(self, config, budget):
+        setup = self.nav.to_solo_setup()
+        balance = read_energy_balance(self.nav, setup)
+        if not balance.permits(config.multiplier, budget):
+            raise ResourceUnavailable(f'多人 Live 每局需要 {config.multiplier}，現有體力 {balance.available}')
+        if read_setup_cost(self.nav, setup) != config.multiplier:
+            EnergySettings(self.nav).configure('solo_live', config.multiplier, budget,
+                                               required_cost=config.multiplier)
+
     def run(self, config):
         completed, pending, evidence = 0, False, None
         budget = config.resource_budget
         try:
             if config.entry_only:
                 raise LiveBlocked('入口驗證模式不會開始多人 Live')
+            self.prepare_energy(config, budget)
             self.nav.to_multi_portal()
             for number in range(1, config.rounds + 1):
                 replay = number > 1

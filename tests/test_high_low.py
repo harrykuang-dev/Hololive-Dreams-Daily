@@ -241,3 +241,23 @@ def test_one_hand_reserves_exclusively_without_completing_daily_strategy(tmp_pat
     assert 'high_low' not in ledger.attempted_tasks()
     assert list(ledger.completed_tasks()) == [attempt.path.stem]
     assert ledger.reserve('high_low').record['state'] == 'pending'
+
+
+@pytest.mark.parametrize('event', ['credit', 'failed'])
+def test_stop_before_next_bet_near_timeout(monkeypatch, event):
+    clock = [0]
+    monkeypatch.setattr('daily.high_low_worker.time.monotonic', lambda: clock[0])
+    def upstream(*, mode, notify):
+        notify('stats', {'coins': 0})
+        clock[0] = 1621
+        notify('state', {'state': 'HIGH_LOW'})
+        if event == 'credit':
+            notify('stats', {'coins': 400})
+        notify(event, {'amount': 400})
+        notify('state', {'state': 'START_BET'})
+        pytest.fail('Another wager')
+    bot = SimpleNamespace(safe_click=lambda: None, auto_play_loop=upstream)
+    result = play(bot, 'conservative', cancelled=lambda: False, publish=lambda *a, **kw: None,
+                  verify_window=lambda: None)
+    assert result['reason'] == 'time_budget'
+    assert result['credited'] == (400 if event == 'credit' else 0)

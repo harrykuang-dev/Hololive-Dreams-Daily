@@ -146,7 +146,8 @@ class HighLowRunner:
             credited, wins = result.get('credited'), result.get('wins')
             reason = result.get('reason')
             if (attempt is None or type(credited) is not int or credited < 0 or type(wins) is not int or wins < 0
-                    or reason not in {'cap', 'phases', 'single'}
+                    or reason not in {'cap', 'phases', 'single', 'time_budget'}
+                    or (reason == 'time_budget' and config.strategy == 'single')
                     or (reason == 'phases' and config.strategy != 'aggressive')
                     or (reason == 'single' and (config.strategy != 'single' or wins > 1))):
                 raise NavigationError('比大小未回報有效的結算或上限證據')
@@ -156,6 +157,8 @@ class HighLowRunner:
             else:
                 attempt.finish(evidence=evidence)
                 message = f'比大小已確認 {wins} 次入帳，共 {credited} 枚硬幣'
+                if reason == 'time_budget':
+                    message += '，接近時限，已停止新投注'
             completed = 1 if reason == 'single' else wins
             self.progress(TaskResult(TaskStatus.RUNNING, message, completed, evidence))
             self.leave_table()
