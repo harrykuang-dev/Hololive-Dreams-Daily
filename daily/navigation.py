@@ -116,6 +116,11 @@ class Navigator:
             self._last_known_scene = observation.scene
         return observation
 
+    def other_menu_visible(self, observation):
+        items = self.text(observation, r'^(標題畫面|結束遊戲|客服諮詢)$', (150, 250, 950, 220))
+        words = {item.text.strip() for item in items}
+        return {'標題畫面', '結束遊戲', '客服諮詢'} <= words
+
     def interpret(self, image, *, captured_at=None, park_loading_only=False):
         captured = time.monotonic() if captured_at is None else captured_at
         frame = self.vision.normalize(image)
@@ -125,6 +130,9 @@ class Navigator:
             return Observation(frame, None, captured)
         scene = self.vision.scene(frame)
         observation = Observation(frame, scene, captured)
+        recent_menu = getattr(self, '_last_known_scene', None) in {'main_menu', 'other_menu'}
+        if scene is None and recent_menu and self.other_menu_visible(observation):
+            return Observation(frame, 'other_menu', captured)
         if scene == 'song_select' and self.multiplayer_ready_controls(observation):
             # Both pages share song artwork. Ready's fixed controls take
             # precedence over the selection template's changing background.
@@ -210,11 +218,9 @@ class Navigator:
                     work = [item for item in self.text(observation, r'(?i)^holowork$', (102, 49, 173, 39),
                                                        only_rec=True)
                             if item.text.strip().casefold() == 'holowork']
-                extra = self.text(observation, r'^(標題畫面|結束遊戲|客服諮詢)$', (150, 250, 950, 220)) if not work else []
-                extra_words = {getattr(item, 'text', '').strip() for item in extra}
                 if len(work) == 1:
                     scene = 'holowork'
-                elif len(extra_words.intersection({'標題畫面', '結束遊戲', '客服諮詢'})) == 3:
+                elif not work and not recent_menu and self.other_menu_visible(observation):
                     scene = 'other_menu'
         return Observation(frame, scene, captured)
 

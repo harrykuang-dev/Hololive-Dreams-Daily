@@ -560,3 +560,19 @@ def test_login_title_with_only_compact_footer(footer, accepted):
         return []
     nav.text = text
     assert bool(nav.login_reward_button(Observation(None, None, 0))) == accepted
+
+
+@pytest.mark.parametrize('previous', ['main_menu', 'other_menu'])
+def test_other_menu_after_menu_transition_skips_login_probes(tmp_path, monkeypatch, previous):
+    context = Context(['客服諮詢', '標題畫面', '結束遊戲'])
+    nav = Navigator(context, Path(__file__).resolve().parents[1] / 'resource', tmp_path)
+    nav._last_known_scene = previous
+    monkeypatch.setattr(nav, 'game_update_button', lambda _: pytest.fail('unrelated scan'))
+    assert nav.observe().scene == 'other_menu'
+
+
+def test_other_menu_rejects_duplicate_labels(tmp_path):
+    context = Context(['客服諮詢', '客服諮詢', '標題畫面'])
+    nav = Navigator(context, Path(__file__).resolve().parents[1] / 'resource', tmp_path)
+    nav._last_known_scene = 'main_menu'
+    assert nav.observe().scene != 'other_menu'
