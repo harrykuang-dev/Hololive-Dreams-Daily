@@ -70,6 +70,7 @@ class WorkerSupervisor:
         forced = False
         guard_error = last_status = None
         authorized = waiting_for_frame = False
+        high_low_credit = 0
         started = time.monotonic()
         job = None
         try:
@@ -94,6 +95,12 @@ class WorkerSupervisor:
                             guard_error = error
                     status = self.read_status(status_path, job_id)
                     if status is not None and status != last_status:
+                        if (authorized and config.task == 'high_low' and status.get('state') == 'running'
+                                and status.get('phase') == 'settled'):
+                            credit = status.get('credited')
+                            if type(credit) is int and credit > high_low_credit:
+                                high_low_credit = credit
+                                started = time.monotonic()
                         self.progress(status)
                         last_status = status
                     if (status is not None and status.get('state') == 'ready' and not authorized
@@ -115,7 +122,7 @@ class WorkerSupervisor:
                             raise Cancelled('已停止，未授權小遊戲輸入')
                         authorize_start(directory / 'start.json', job_id, metadata)
                         authorized = True
-                        if waiting_for_frame:
+                        if waiting_for_frame or config.task == 'high_low':
                             started = time.monotonic()
                             waiting_for_frame = False
                     if self.stopping(): cancelled = True
@@ -132,6 +139,8 @@ class WorkerSupervisor:
                 exit_code = self.process.returncode
             if cancelled: raise Cancelled('已停止小遊戲')
             if guard_error is not None: raise guard_error
+            if timed_out and authorized and config.task == 'high_low':
+                raise WorkerError(f'比大小連續 {timeout:g} 秒未確認新入帳，已保存診斷')
             if timed_out: raise WorkerError('小遊戲執行逾時，已保存診斷')
             record = self.read_status(status_path, job_id)
             if exit_code != 0 or not record or record.get('state') != 'complete':

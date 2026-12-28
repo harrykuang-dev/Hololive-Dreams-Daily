@@ -3,6 +3,8 @@ import time
 
 
 DAILY_COIN_CAP = 20_000
+NO_CREDIT_TIMEOUT = 30 * 60
+BETTING_WINDOW = NO_CREDIT_TIMEOUT - 3 * 60
 
 
 def play(bot, strategy, *, cancelled, publish, verify_window):
@@ -12,7 +14,7 @@ def play(bot, strategy, *, cancelled, publish, verify_window):
 
     mode = {'conservative': 'legacy', 'aggressive': 'phased', 'single': 'legacy'}[strategy]
     single = strategy == 'single'
-    stop_betting = time.monotonic() + 1620
+    stop_betting = time.monotonic() + BETTING_WINDOW
     settled = False
     betting = False
     guessing = False
@@ -47,6 +49,7 @@ def play(bot, strategy, *, cancelled, publish, verify_window):
             raise
 
     def notify(kind, values):
+        nonlocal stop_betting
         nonlocal baseline, coins, credited, wins, reason, settled, betting, guessing
         if cancelled():
             bot.bot_running = False
@@ -84,6 +87,7 @@ def play(bot, strategy, *, cancelled, publish, verify_window):
             amount = values.get('amount')
             if type(amount) is not int or amount <= 0 or coins != baseline + credited + amount:
                 raise RuntimeError('Unverified High & Low settlement')
+            stop_betting = time.monotonic() + BETTING_WINDOW
             credited += amount
             wins += 1
             publish('running', phase='settled', coins=coins, credited=credited, wins=wins)

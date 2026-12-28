@@ -70,7 +70,7 @@ def test_failed_initial_recording_guard_does_not_create_or_launch_worker(tmp_pat
     assert not (tmp_path / 'sessions').exists()
 
 
-READY_WORKER = """import sys,pathlib,time,json
+READY_HANDSHAKE = """import sys,pathlib,time,json
 status,stop,job=pathlib.Path(sys.argv[1]),pathlib.Path(sys.argv[2]),sys.argv[3]
 status.write_text(json.dumps({'job_id':job,'state':'ready'}))
 token=status.parent/'start.json'
@@ -78,8 +78,13 @@ while not token.exists():
     if stop.exists():sys.exit(2)
     time.sleep(.01)
 assert json.loads(token.read_text())['job_id']==job
+"""
+COMPLETE = """
 status.write_text(json.dumps({'job_id':job,'state':'complete','completed':1}))
 """
+
+
+READY_WORKER = READY_HANDSHAKE + COMPLETE
 
 
 def test_ready_worker_cannot_proceed_without_parent_preflight(tmp_path):
@@ -98,3 +103,23 @@ def test_parent_preflight_runs_once_before_authorizing_ready_worker(tmp_path):
         return {'cost': 1}
     assert runner.run(TaskConfig('jump_rope', rounds=1), on_ready=ready).completed == 1
     assert len(calls) == 1
+
+@pytest.mark.parametrize('phase,second,success', [
+    ('settled', 800, True), ('settled', 400, False), ('round_failed', 800, False),
+])
+def test_high_low_timeout_only_renews_on_new_credit(tmp_path, phase, second, success):
+    loop = """
+for phase,amount in [('settled',400),(PHASE,AMOUNT),('complete',0)]:
+    for _ in range(60):
+        if stop.exists(): sys.exit(2)
+        time.sleep(.01)
+    if phase != 'complete':
+        status.write_text(json.dumps(dict(job_id=job,state='running',phase=phase,credited=amount)))
+""".replace('PHASE', repr(phase)).replace('AMOUNT', str(second))
+    runner = supervisor(tmp_path, READY_HANDSHAKE + loop + COMPLETE)
+    config = TaskConfig('high_low')
+    if success:
+        assert runner.run(config, timeout=1, on_ready=lambda _: {}).completed == 1
+    else:
+        with pytest.raises(WorkerError, match='未確認新入帳'):
+            runner.run(config, timeout=1, on_ready=lambda _: {})

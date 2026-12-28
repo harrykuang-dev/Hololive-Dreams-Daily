@@ -243,21 +243,38 @@ def test_one_hand_reserves_exclusively_without_completing_daily_strategy(tmp_pat
     assert ledger.reserve('high_low').record['state'] == 'pending'
 
 
-@pytest.mark.parametrize('event', ['credit', 'failed'])
-def test_stop_before_next_bet_near_timeout(monkeypatch, event):
+def test_stop_before_next_bet_without_credit(monkeypatch):
     clock = [0]
     monkeypatch.setattr('daily.high_low_worker.time.monotonic', lambda: clock[0])
     def upstream(*, mode, notify):
         notify('stats', {'coins': 0})
         clock[0] = 1621
         notify('state', {'state': 'HIGH_LOW'})
-        if event == 'credit':
-            notify('stats', {'coins': 400})
-        notify(event, {'amount': 400})
+        notify('failed', {})
         notify('state', {'state': 'START_BET'})
         pytest.fail('Another wager')
     bot = SimpleNamespace(safe_click=lambda: None, auto_play_loop=upstream)
     result = play(bot, 'conservative', cancelled=lambda: False, publish=lambda *a, **kw: None,
                   verify_window=lambda: None)
     assert result['reason'] == 'time_budget'
-    assert result['credited'] == (400 if event == 'credit' else 0)
+    assert result['credited'] == 0
+
+
+def test_steady_credits_allow_long_session_until_cap(monkeypatch):
+    clock = [0]
+    monkeypatch.setattr('daily.high_low_worker.time.monotonic', lambda: clock[0])
+    def upstream(*, mode, notify):
+        notify('stats', {'coins': 0})
+        for coins in range(400, 20001, 400):
+            clock[0] += 60
+            notify('stats', {'coins': coins})
+            notify('credit', {'amount': 400})
+            if coins < 20000:
+                notify('state', {'state': 'START_BET'})
+                assert bot.bot_running
+        assert not bot.bot_running
+    bot = SimpleNamespace(safe_click=lambda: None, auto_play_loop=upstream)
+    result = play(bot, 'conservative', cancelled=lambda: False, publish=lambda *a, **kw: None,
+                  verify_window=lambda: None)
+    assert result == {'credited': 20000, 'wins': 50, 'reason': 'cap'}
+    assert clock[0] == 3000

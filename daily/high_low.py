@@ -4,6 +4,7 @@ from pathlib import Path
 import time
 
 from .calendar import DailyUnavailable
+from .high_low_worker import NO_CREDIT_TIMEOUT
 from .contracts import ConfigurationError, TaskResult, TaskStatus
 from .navigation import NavigationError
 from .workers import WorkerSupervisor
@@ -141,7 +142,7 @@ class HighLowRunner:
             stopping=lambda: self.nav.context.tasker.stopping, guard=self.nav.inputs.check,
             progress=progress, emergency_release=lambda: self.nav.inputs.wait(self.nav.controller.post_touch_up(0)))
         try:
-            outcome = worker.run(config, timeout=1800, stop_grace=2, on_ready=ready)
+            outcome = worker.run(config, timeout=NO_CREDIT_TIMEOUT, stop_grace=2, on_ready=ready)
             result = outcome.evidence.get('result', {})
             credited, wins = result.get('credited'), result.get('wins')
             reason = result.get('reason')
@@ -158,7 +159,7 @@ class HighLowRunner:
                 attempt.finish(evidence=evidence)
                 message = f'比大小已確認 {wins} 次入帳，共 {credited} 枚硬幣'
                 if reason == 'time_budget':
-                    message += '，接近時限，已停止新投注'
+                    message += '，連續 27 分鐘未入帳，已停止新投注'
             completed = 1 if reason == 'single' else wins
             self.progress(TaskResult(TaskStatus.RUNNING, message, completed, evidence))
             self.leave_table()
