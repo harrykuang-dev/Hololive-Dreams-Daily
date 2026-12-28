@@ -19,7 +19,8 @@ if source.name == 'puka_puka':
     if not warmup_board_model() or not warmup_native_search() or get_book() is None:
         raise RuntimeError('Raft inference, CPU search or opening book not ready')
 elif source.name == 'high_low':
-    from auto_bot import close_game_capture, capture_game_window, auto_play_loop
+    from auto_bot import close_game_capture, capture_game_window, auto_play_loop, detect_flip_terminal_state
+    from flip_tracker import FlipTracker, evaluate_legacy_challenge, has_unstacked_pair
 elif source.name == 'fishing':
     from auto_fishing import enable_dpi_awareness, run
 else:

@@ -2,9 +2,9 @@
 
 **Park gifts and lottery** collects character gifts before scratching one card. Each location and the lottery keep separate daily records. Entry checks visit both without claiming rewards.
 
-## Holodori-Auto v1.4.1 integration
+## Holodori-Auto v1.4.2 integration
 
-Daily 1.4.1 pins the five minigame components to `66e7b6d`, including the shared HDR capture code, High & Low accounting and Cooking transition fixes. Jump Rope and Cooking report the diagnostic ZIP path in each worker's result. Both Live modes use the game's built-in Auto.
+Daily 1.4.2 pins the five minigame components to `4b1beb1`, adding High & Low multi-frame flipped-card verification, pre-slide stacking protection, and safe cash-out when a newly flipped card cannot be read clearly in the normal Conservative branch (including One hand), while keeping existing daily-limit, Aggressive, HDR capture, accounting and Cooking transition behavior. Jump Rope and Cooking report the diagnostic ZIP path in each worker's result. Both Live modes use the game's built-in Auto.
 
 High & Low now checks the playing-card icon and the animated next prompt across consecutive frames. It can advance multiple dialogue pages without reading a character's name or dialogue. If the table stays unconfirmed, entry times out without placing a wager. Choice clicks land beside the arrow so the pointer leaves it visible if a tie repeats the same choice. The standalone **One hand (conservative)** option stops after the first win or loss. It keeps the coin record and leaves the daily strategy available.
 
@@ -16,7 +16,7 @@ On Dec 19, 2026, recorded tests on the Traditional Chinese client covered one Hi
 
 On Dec 13, 2026 a recorded English-client test verified the park, portal and Raft Chess hub, then one challenge victory (46 to 47 wins, 100 to 80 energy). A separate zero-budget check rejected continuation at a cost of 20. Other game modes have not been revalidated end to end on v1.4.0.
 
-Earlier gameplay results below refer to the previous integration. Run `python tools/check_upstream.py --compare v1.4.0` to inspect the pinned tree. Initialize the submodule and run its `tools/fetch_models.py` with Python 3.13. Use separate agent and module environments pinned by `runtime-packages.lock.json`. Build fresh portable runtimes with `tools/prepare_portable_runtime.py`. Bundle checks cover all five components.
+Earlier gameplay results below refer to the previous integration. Run `python tools/check_upstream.py --compare v1.4.2` to inspect the pinned tree. Initialize the submodule and run its `tools/fetch_models.py` with Python 3.13. Use separate agent and module environments pinned by `runtime-packages.lock.json`. Build fresh portable runtimes with `tools/prepare_portable_runtime.py`. Bundle checks cover all five components.
 
 Keep the 16:9 game client in the foreground on one display (primary for Jump Rope). Navigation, recording and minigames use DXGI. Start from MFAAvalonia. Workers read the Holodori stop shortcut (Insert by default). Jump Rope requires GPU inference. Cooking can fall back to CPU. Optional TensorRT files belong under `upstream/holodori/accelerators/tensorrt`.
 
@@ -58,7 +58,7 @@ Minigame navigation can verify the park's gamepad icon when its small text label
 
 Cooking and Jump Rope accept an explicit zero-energy setting. The actual widget and setup cost must both read zero, and the remaining resource balance must still be valid. Cooking's recorded two-round run used a zero resource budget with nonzero energy remaining. This option is separate from Live's positive consumption multiplier.
 
-High & Low verifies the table and its 50-coin wager before handing play to the pinned module in a separate process. Conservative uses the module's original strategy. Aggressive uses its three-stage strategy. An Aggressive run confirmed three settlements totaling 31,200 coins and returned to the park. The standalone one-hand option uses Conservative play. A full run to the daily cap remains unverified on this version.
+High & Low verifies the table and its 50-coin wager before handing play to the pinned module in a separate process. Conservative uses the module's original strategy with multi-frame flipped-card confirmation and safe cash-out on unreadable flips in the normal branch. Aggressive uses its three-stage strategy. An Aggressive run confirmed three settlements totaling 31,200 coins and returned to the park. The standalone one-hand option uses Conservative play. A full run to the daily cap remains unverified on this version.
 
 Each verified increase in credited coins restarts the High & Low timer. After 27 minutes without a credit, the program stops before the next wager. The worker times out after 30 minutes without a credit.
 

@@ -5,29 +5,29 @@
   "mfa_archive_sha256": "e44c4e95d41d6566a38020550128726bfc91b96056602f8e320239671fab40fa",
   "holodori": {
     "repository": "https://github.com/harrykuang-dev/Holodori-Auto",
-    "commit": "66e7b6d1bebc929330cde8e17a29d678ea7bf710",
+    "commit": "4b1beb1300e2374551c85704941d07f77f31749d",
     "modules": {
       "high_low": {
         "path": "components/high_low",
-        "commit": "66e7b6d1bebc929330cde8e17a29d678ea7bf710"
+        "commit": "4b1beb1300e2374551c85704941d07f77f31749d"
       },
       "fishing": {
         "path": "components/fishing",
-        "commit": "66e7b6d1bebc929330cde8e17a29d678ea7bf710"
+        "commit": "4b1beb1300e2374551c85704941d07f77f31749d"
       },
       "jump_rope": {
         "path": "components/jump_rope",
-        "commit": "66e7b6d1bebc929330cde8e17a29d678ea7bf710"
+        "commit": "4b1beb1300e2374551c85704941d07f77f31749d"
       },
       "cooking": {
         "path": "components/cooking",
-        "commit": "66e7b6d1bebc929330cde8e17a29d678ea7bf710"
+        "commit": "4b1beb1300e2374551c85704941d07f77f31749d"
       },
       "puka_puka": {
         "path": "components/puka_puka",
-        "commit": "66e7b6d1bebc929330cde8e17a29d678ea7bf710"
+        "commit": "4b1beb1300e2374551c85704941d07f77f31749d"
       }
     },
-    "version": "1.4.1"
+    "version": "1.4.2"
   }
 }

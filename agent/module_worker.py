@@ -239,6 +239,7 @@ def main():
             import auto_bot as bot
             from daily.game_process import GameProcess
             from daily.high_low_worker import play, wait_for_table
+            stop_hooks.append(lambda: setattr(bot, 'bot_running', False))
 
             def cancelled():
                 return stopped.is_set() or args.stop.exists() or not parent_alive(args.parent_pid)

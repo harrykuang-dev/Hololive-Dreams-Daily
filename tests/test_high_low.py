@@ -278,3 +278,114 @@ def test_steady_credits_allow_long_session_until_cap(monkeypatch):
                   verify_window=lambda: None)
     assert result == {'credited': 20000, 'wins': 50, 'reason': 'cap'}
     assert clock[0] == 3000
+
+
+def test_high_low_runner_requires_v142_flip_tracker(tmp_path):
+    python = tmp_path / 'runtime/modules/python.exe'
+    python.parent.mkdir(parents=True)
+    python.write_text('', encoding='utf-8')
+    auto_bot = tmp_path / 'upstream/holodori/components/high_low/auto_bot.py'
+    auto_bot.parent.mkdir(parents=True)
+    auto_bot.write_text('', encoding='utf-8')
+    nav = SimpleNamespace(daily_attempts=SimpleNamespace(attempted_tasks=lambda: set()))
+    runner = HighLowRunner(nav, tmp_path, tmp_path / 'data')
+    with pytest.raises(ConfigurationError, match='執行環境'):
+        runner.run(TaskConfig('high_low'))
+
+
+def test_high_low_pinned_flip_tracker_cashes_out_unknown_flip_and_guards_stacking(monkeypatch):
+    from pathlib import Path
+    import importlib.util
+    import sys
+    high_low_dir = (Path(__file__).resolve().parents[1] / 'upstream/holodori/components/high_low').resolve()
+    monkeypatch.setitem(sys.modules, 'poker_core', SimpleNamespace(JOKER_ID=52))
+    spec = importlib.util.spec_from_file_location('holodori_flip_tracker', high_low_dir / 'flip_tracker.py')
+    flip_tracker = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, spec.name, flip_tracker)
+    spec.loader.exec_module(flip_tracker)
+
+    ref_rect = (420, 350, 260, 370)
+    new_rect = (760, 350, 260, 370)
+    assert flip_tracker.has_unstacked_pair([ref_rect, new_rect])
+    assert not flip_tracker.has_unstacked_pair([ref_rect])
+
+    tracker = flip_tracker.FlipTracker(ref_rect, started_at=1.0)
+    recognizer = SimpleNamespace(
+        _card_face_score=lambda frame, rect: 0.95,
+        recognize_card=lambda frame, rect: SimpleNamespace(
+            card_id=6,
+            rank='8',
+            suit='H',
+            rank_score=0.92,
+            rank_margin=0.25,
+            suit_score=0.9,
+        ),
+    )
+    assert tracker.observe(object(), 1.04, state='HIGH_LOW', rects=[ref_rect, new_rect], recognizer=recognizer) is None
+    confirmed = tracker.observe(object(), 1.08, state='HIGH_LOW', rects=[ref_rect, new_rect], recognizer=recognizer)
+    assert confirmed is not None
+    assert confirmed.status == 'confirmed'
+    assert confirmed.value == 8
+    assert confirmed.confirmed_frames == 2
+
+    counter = SimpleNamespace(get_best_choice_and_rate=lambda value: ('low', 0.5))
+    first_round = flip_tracker.evaluate_legacy_challenge(
+        1000,
+        400,
+        800,
+        is_first_round=True,
+        flip_result=None,
+        counter=counter,
+    )
+    assert first_round.action == 'challenge'
+    unknown = flip_tracker.FlipReadResult('unknown', None, None, '', 0, 'timeout', 1200.0)
+    normal_unknown = flip_tracker.evaluate_legacy_challenge(
+        1000,
+        1400,
+        2800,
+        is_first_round=False,
+        flip_result=unknown,
+        counter=counter,
+    )
+    assert normal_unknown.action == 'cashout'
+    assert normal_unknown.reason == 'unknown_flip_cashout'
+    sprint_unknown = flip_tracker.evaluate_legacy_challenge(
+        19800,
+        1400,
+        2800,
+        is_first_round=False,
+        flip_result=unknown,
+        counter=counter,
+    )
+    assert sprint_unknown.action == 'challenge'
+    assert sprint_unknown.reason == 'sprint_chase_10k'
+
+
+@pytest.mark.parametrize('strategy,opening,amount,reason', [
+    ('single', 1000, 1400, 'single'),
+    ('conservative', 19000, 1400, 'cap'),
+])
+def test_high_low_worker_settles_unknown_flip_cashout(strategy, opening, amount, reason):
+    clicks = []
+    bot = SimpleNamespace(safe_click=lambda *args: clicks.append(args) or True)
+
+    def upstream(*, mode, notify):
+        assert mode == 'legacy'
+        notify('stats', {'coins': opening})
+        notify('state', {'state': 'START_BET'})
+        assert bot.safe_click(960, 820, 0, 0)
+        notify('state', {'state': 'HIGH_LOW'})
+        assert bot.safe_click(1574, 484, 0, 0)
+        notify('state', {'state': 'ASK_CHALLENGE'})
+        assert bot.safe_click(810, 740, 0, 0)
+        notify('state', {'state': 'RESULT'})
+        notify('stats', {'coins': opening + amount})
+        notify('credit', {'amount': amount})
+        if bot.bot_running:
+            notify('state', {'state': 'START_BET'})
+            bot.safe_click(960, 820, 0, 0)
+
+    bot.auto_play_loop = upstream
+    result = play(bot, strategy, cancelled=lambda: False, publish=lambda *a, **kw: None, verify_window=lambda: None)
+    assert result == {'credited': amount, 'wins': 1, 'reason': reason}
+    assert clicks == [(960, 820, 0, 0), (1674, 484, 0, 0), (810, 740, 0, 0)]
