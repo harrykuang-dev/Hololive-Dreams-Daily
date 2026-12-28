@@ -563,8 +563,9 @@ def test_login_title_with_only_compact_footer(footer, accepted):
 
 
 @pytest.mark.parametrize('previous', ['main_menu', 'other_menu'])
-def test_other_menu_after_menu_transition_skips_login_probes(tmp_path, monkeypatch, previous):
-    context = Context(['客服諮詢', '標題畫面', '結束遊戲'])
+@pytest.mark.parametrize('exit_label', ['結束遊戲', '结束遊戲'])
+def test_other_menu_after_menu_transition_skips_login_probes(tmp_path, monkeypatch, previous, exit_label):
+    context = Context(['客服諮詢', '標題畫面', exit_label])
     nav = Navigator(context, Path(__file__).resolve().parents[1] / 'resource', tmp_path)
     nav._last_known_scene = previous
     monkeypatch.setattr(nav, 'game_update_button', lambda _: pytest.fail('unrelated scan'))

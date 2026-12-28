@@ -117,8 +117,8 @@ class Navigator:
         return observation
 
     def other_menu_visible(self, observation):
-        items = self.text(observation, r'^(標題畫面|結束遊戲|客服諮詢)$', (150, 250, 950, 220))
-        words = {item.text.strip() for item in items}
+        items = self.text(observation, r'^(標題畫面|[結结]束遊戲|客服諮詢)$', (150, 250, 950, 220))
+        words = {item.text.strip().replace('结', '結') for item in items}
         return {'標題畫面', '結束遊戲', '客服諮詢'} <= words
 
     def interpret(self, image, *, captured_at=None, park_loading_only=False):
