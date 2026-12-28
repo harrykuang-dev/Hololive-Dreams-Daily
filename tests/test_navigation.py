@@ -654,3 +654,39 @@ def test_main_menu_gift_label(monkeypatch, detected, direct, target):
         assert clicks == [target]
         assert waits == [({'main_menu'}, 8), ({'gifts'}, 10)]
     assert reads == [(roi, False)] + ([] if detected else [((60, 330, 46, 27), True)])
+
+
+@pytest.mark.parametrize('scene', [None, 'solo_setup'])
+def test_unit_without_start_controls_is_not_solo_setup(tmp_path, scene):
+    nav = Navigator(Context([]), Path(__file__).resolve().parents[1] / 'resource', tmp_path)
+    image = np.zeros((720, 1280, 3), dtype=np.uint8)
+    image[106:160, 1018:1228] = 255
+    image[46:81, 97:191] = 255
+    nav.vision.scene = lambda _: scene
+    nav.text = lambda o, pattern, roi, **kwargs: [SimpleNamespace(text='Unit' if pattern == '^Unit$' else '推薦編組')]
+    assert nav.interpret(image).scene == 'live_unit'
+    nav.text = lambda o, pattern, roi, **kwargs: []
+    assert not nav.live_unit_visible(Observation(image, scene, 0))
+    nav.text = lambda o, pattern, roi, **kwargs: [SimpleNamespace(text='Unit')] if pattern == '^Unit$' else []
+    assert not nav.live_unit_visible(Observation(image, scene, 0))
+    image[46:81, 97:191] = 0
+    nav.text = lambda *a, **kw: pytest.fail('missing title should skip OCR')
+    assert not nav.live_unit_visible(Observation(image, scene, 0))
+
+
+@pytest.mark.parametrize('path', [('multi_portal', 'live_portal', 'home'), ('main_menu', 'home')])
+def test_startup_unit_returns_through_confirmed_parent(path):
+    nav = object.__new__(Navigator)
+    nav.observe = lambda: SimpleNamespace(scene='live_unit')
+    steps = iter(path)
+    calls = []
+
+    def leave(source, destinations):
+        target = next(steps)
+        assert target in destinations
+        calls.append(target)
+        return SimpleNamespace(scene=target)
+
+    nav.leave_menu = leave
+    assert nav.wait_for({'home'}, timeout=5, startup=True).scene == 'home'
+    assert tuple(calls) == path

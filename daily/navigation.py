@@ -121,6 +121,16 @@ class Navigator:
         words = {item.text.strip().replace('结', '結') for item in items}
         return {'標題畫面', '結束遊戲', '客服諮詢'} <= words
 
+    def live_unit_visible(self, observation):
+        frame = observation.image
+        if (cv2.countNonZero(cv2.inRange(frame[106:160, 1018:1228], (225, 225, 225), (255, 255, 255))) < 3500
+                or cv2.countNonZero(cv2.inRange(frame[46:81, 97:191], (225, 225, 225), (255, 255, 255))) < 250):
+            return False
+        title = self.text(observation, '^Unit$', (0, 0, 311, 112))
+        return (any(item.text.strip() == 'Unit' for item in title)
+                and bool(self.text(observation, '推薦編組', (1010, 83, 239, 96))
+                         or self.text(observation, '隊長', (121, 497, 46, 25), only_rec=True)))
+
     def interpret(self, image, *, captured_at=None, park_loading_only=False):
         captured = time.monotonic() if captured_at is None else captured_at
         frame = self.vision.normalize(image)
@@ -130,6 +140,8 @@ class Navigator:
             return Observation(frame, None, captured)
         scene = self.vision.scene(frame)
         observation = Observation(frame, scene, captured)
+        if scene in (None, 'solo_setup') and self.live_unit_visible(observation):
+            return Observation(frame, 'live_unit', captured)
         recent_menu = getattr(self, '_last_known_scene', None) in {'main_menu', 'other_menu'}
         if scene is None and recent_menu and self.other_menu_visible(observation):
             return Observation(frame, 'other_menu', captured)
@@ -337,12 +349,16 @@ class Navigator:
             observation = self.observe()
             if startup and 'home' in scenes:
                 back = {'multi_portal': 'live_portal', 'solo_setup': 'song_select',
+                        'live_unit': 'multi_portal',
                         'song_select': 'live_portal', 'live_portal': 'home',
                         'minigame_portal': 'home', 'main_menu': 'home'}
                 if observation.scene in back:
                     for _ in range(3):
                         expected = back[observation.scene]
-                        observation = self.leave_menu(observation.scene, {expected, 'home'})
+                        targets = {expected, 'home'}
+                        if observation.scene == 'live_unit':
+                            targets.add('main_menu')
+                        observation = self.leave_menu(observation.scene, targets)
                         if observation.scene == 'home':
                             return observation
                     raise NavigationError('無法從選單返回樂園')
@@ -824,6 +840,7 @@ class Navigator:
                            'raft_setup': 'minigame_portal',
                            'gifts': 'main_menu',
                            'multi_portal': 'live_portal',
+                           'live_unit': 'multi_portal',
                            'event_missions': 'event_home', 'event_home': 'event_list',
                            'solo_setup': 'song_select', 'song_select': 'live_portal'}.get(observation.scene)
             if destination is None:
@@ -832,7 +849,9 @@ class Navigator:
             if observation.scene in {'cooking_setup', 'jump_setup', 'raft_setup', 'gifts'}:
                 # These pages can also close directly to the park.
                 destinations.add('home')
-            if observation.scene in {'solo_setup', 'song_select', 'multi_portal'}:
+            if observation.scene == 'live_unit':
+                destinations.update({'main_menu', 'home'})
+            if observation.scene in {'solo_setup', 'song_select', 'multi_portal', 'live_unit'}:
                 observation = self.leave_menu(observation.scene, destinations)
                 continue
             self.inputs.click(1223, 55)
