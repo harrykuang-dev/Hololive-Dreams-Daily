@@ -891,11 +891,11 @@ class Navigator:
             return labels
         return []
 
-    def open_park_roles(self, home):
+    def open_park_roles(self, home, *, expected_role=None):
         if home.scene != 'home' or len(self.vision.toolbar_icons(home.image)) < 2:
             raise NavigationError('未確認樂園工具列')
         self.inputs.click(234, 213)
-        return self.wait_park_roles()
+        return self.wait_park_roles(expected_role)
 
     def wait_park_roles(self, role=None):
         deadline = time.monotonic() + 10
@@ -1018,9 +1018,7 @@ class Navigator:
             if len(confirms) != 1:
                 raise NavigationError('未確認樂園角色決定按鈕')
             self.inputs.click(1105, 638)
-            labels = self.open_park_roles(self.wait_for({'home'}, timeout=25))
-            if not self.park_role_selected(labels, role):
-                raise NavigationError('重新開啟後角色不符')
+            self.open_park_roles(self.wait_for({'home'}, timeout=25), expected_role=role)
         self.inputs.key(0x1B, .08)
         home = self.wait_for({'home'}, timeout=15)
         if self.recording:

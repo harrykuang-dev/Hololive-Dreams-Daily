@@ -594,6 +594,21 @@ def test_other_cancel_stops_when_unresponsive():
     assert len(clicks) == 3
 
 
+def test_reopened_role_waits_for_two_consecutive_matching_names():
+    nav = Navigator.__new__(Navigator)
+    clicks = []
+    nav.vision = SimpleNamespace(toolbar_icons=lambda _: [1, 2])
+    nav.inputs = SimpleNamespace(click=lambda *xy: clicks.append(xy), pause=lambda _: None)
+    names = iter(['彗星', '彗星', '亞綺·羅森塔爾', '彗星', '亞綺·羅森塔爾', '亞綺·羅森塔爾'])
+    nav.capture_frame = lambda: next(names)
+    nav.park_role_labels = lambda name: [SimpleNamespace(text=name, box=(338, 534, 155, 27))]
+    nav.save = lambda *args: None
+    labels = nav.open_park_roles(SimpleNamespace(scene='home', image=None), expected_role='亞綺')
+    assert labels[0].text == '亞綺·羅森塔爾'
+    assert next(names, None) is None
+    assert clicks == [(234, 213)]
+
+
 def test_other_menu_rejects_duplicate_labels(tmp_path):
     context = Context(['客服諮詢', '客服諮詢', '標題畫面'])
     nav = Navigator(context, Path(__file__).resolve().parents[1] / 'resource', tmp_path)
