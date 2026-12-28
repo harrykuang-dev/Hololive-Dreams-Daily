@@ -614,3 +614,43 @@ def test_other_menu_rejects_duplicate_labels(tmp_path):
     nav = Navigator(context, Path(__file__).resolve().parents[1] / 'resource', tmp_path)
     nav._last_known_scene = 'main_menu'
     assert nav.observe().scene != 'other_menu'
+
+
+@pytest.mark.parametrize('detected, direct, target', [
+    (['禮物'], [], (78, 341)),
+    ([], ['禮物'], (83, 313)),
+    ([], ['邀請'], None),
+    ([], [], None),
+    ([], ['禮物', '禮物'], None),
+    (['禮物', '禮物'], ['禮物'], None),
+])
+def test_main_menu_gift_label(monkeypatch, detected, direct, target):
+    nav = object.__new__(Navigator)
+    clicks, reads, waits = [], [], []
+    menu = SimpleNamespace(scene='main_menu')
+    clock = iter([0, 1, 10])
+    monkeypatch.setattr(navigation, 'time', SimpleNamespace(monotonic=lambda: next(clock)))
+
+    def wait(scenes, *, timeout):
+        waits.append((scenes, timeout))
+        return menu if scenes == {'main_menu'} else SimpleNamespace(scene='gifts')
+
+    def read(frame, text, roi, *, only_rec=False):
+        reads.append((roi, only_rec))
+        return [SimpleNamespace(text=s, box=(60, 330, 36, 22)) for s in (direct if only_rec else detected)]
+
+    nav.inputs = SimpleNamespace(click=lambda x, y: clicks.append((x, y)), pause=lambda _: None)
+    nav.observe = lambda: menu
+    nav.wait_for = wait
+    nav.text = read
+    args = ('main_menu', '^禮物$', 'gifts')
+    roi = (20, 170, 170, 300)
+    if target is None:
+        with pytest.raises(NavigationError, match='未確認主選單禮物入口'):
+            nav.click_text(*args, roi=roi)
+        assert not clicks
+    else:
+        assert nav.click_text(*args, roi=roi).scene == 'gifts'
+        assert clicks == [target]
+        assert waits == [({'main_menu'}, 8), ({'gifts'}, 10)]
+    assert reads == [(roi, False)] + ([] if detected else [((60, 330, 46, 27), True)])

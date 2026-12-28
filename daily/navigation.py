@@ -670,18 +670,31 @@ class Navigator:
         return list(detail.filtered_results) if detail and detail.hit else []
 
     def click_text(self, source: str, text: str, destination: str, *, roi=None, offset_x=0):
+        gift = (source == 'main_menu' and text == '^禮物$' and destination == 'gifts'
+                and roi == (20, 170, 170, 300) and not offset_x)
+        initial = self.wait_for({source}, timeout=8) if gift else self.wait_for({source})
+        deadline = time.monotonic() + 8 if gift else None
+
         def find_button(frame):
+            if deadline is not None and time.monotonic() >= deadline:
+                raise NavigationError('未確認主選單禮物入口')
             if frame.scene == source:
                 matches = self.text(frame, text, roi)
                 if len(matches) == 1:
                     return matches[0].box
+                if gift and not matches:
+                    labels = self.text(frame, text, (60, 330, 46, 27), only_rec=True)
+                    if len(labels) == 1 and labels[0].text.strip() == '禮物':
+                        return (60, 290, 46, 46)
                 if not matches and source == 'home' and text in ('^Live$', '^任務$'):
                     icons = self.vision.toolbar_icons(frame.image)
                     if len(icons) >= 2:
                         return icons.get(text[1:-1])
 
-        _, (x, y, w, h) = wait_for_frame(self, find_button, observation=self.wait_for({source}))
+        _, (x, y, w, h) = wait_for_frame(self, find_button, observation=initial)
         self.inputs.click(int(x+w/2)+offset_x, int(y+h/2))
+        if gift:
+            return self.wait_for({'gifts'}, timeout=10)
         return self.wait_for({destination} if isinstance(destination, str) else destination)
 
     def _probe_unknown_home_overlay(self, observation):
