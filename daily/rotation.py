@@ -52,14 +52,38 @@ def selected_corners(image, position):
     return all(vivid[i, j].mean() > .26 for i in corners for j in corners)
 
 
-def read_menu(nav, expect=None):
+def recover_first_column(nav, frame, labels, target):
+    grid = leader_grid(labels)
+    if target.casefold() in grid:
+        return labels
+    hits = []
+    for x, y in grid.values():
+        if abs(x - 677) >= 19 or not 175 <= y <= 585:
+            continue
+        if not any(abs(cx - 816) < 19 and abs(cy - y) <= 5 for cx, cy in grid.values()):
+            continue
+        if any(abs(cx - 539) < 19 and abs(cy - y) <= 6 and name not in target.casefold()
+               for name, (cx, cy) in grid.items()):
+            continue
+        roi = (493, y + 67, 92, 32)
+        names = nav.text(frame, '^' + re.escape(target) + '$', roi, only_rec=True)
+        if len(names) == 1 and names[0].text.strip().casefold() == target.casefold():
+            hits.append(names[0])
+    return [*labels, *hits] if len(hits) == 1 else labels
+
+
+def read_menu(nav, expect=None, *, search=None):
     deadline = time.monotonic() + 8
     while time.monotonic() < deadline:
         nav.inputs.pause(.4)
         frame = nav.capture_frame()
         labels = nav.text(frame, '.+', (0, 0, 1280, 720))
-        if leader_menu(labels) and (not expect or matches_preview(labels, expect)
-                                    or selected_corners(frame.image, leader_grid(labels).get(expect.casefold()))):
+        if not leader_menu(labels):
+            continue
+        if search or expect:
+            labels = recover_first_column(nav, frame, labels, search or expect)
+        if (not expect or matches_preview(labels, expect)
+                or selected_corners(frame.image, leader_grid(labels).get(expect.casefold()))):
             nav.save(frame, 'leader-menu')
             nav.recording.mark('leader_menu', labels=[(t.text, list(t.box)) for t in labels])
             return labels
@@ -75,7 +99,7 @@ def matches_preview(labels, name):
     return any(name.casefold() in label.casefold().replace('拉米', '菈米') for label in preview)
 
 
-def open_leaders(nav, frame):
+def open_leaders(nav, frame, search=None):
     if frame.scene != 'solo_setup':
         raise NavigationError('需要單人編組畫面')
     labels = nav.text(frame, '.+', (0, 0, 1280, 720))
@@ -89,7 +113,7 @@ def open_leaders(nav, frame):
         raise NavigationError('未確認隊長按鈕')
     nav.inputs.click(135, 510)
     nav.inputs.pause(.5)
-    return read_menu(nav)
+    return read_menu(nav, search=search)
 
 
 def leader_grid(labels):
@@ -137,7 +161,7 @@ def locate(nav, labels, name):
             seen.add(key)
             nav.inputs.swipe(746, 380 + direction * 94, 380 - direction * 94)
             nav.inputs.pause(.8)
-            labels = read_menu(nav)
+            labels = read_menu(nav, search=name)
     raise NavigationError(f'未找到隊長 {name}')
 
 
@@ -151,14 +175,14 @@ def verify_leader(nav, name):
         nav.wait_for({'solo_setup'}, timeout=12)
     if nav.observe().scene != 'solo_setup':
         nav.wait_for({'home'}, timeout=150, startup=True)
-    labels = open_leaders(nav, nav.to_solo_setup())
+    labels = open_leaders(nav, nav.to_solo_setup(), names[0])
     for target in names:
         if active_leader(labels, target):
             nav.recording.mark('leader_current', leader=target)
             continue
         position = locate(nav, labels, target)
         for _ in range(4):
-            labels = read_menu(nav)
+            labels = read_menu(nav, search=target)
             candidate = leader_grid(labels).get(target.casefold())
             if candidate is not None:
                 if max(abs(a - b) for a, b in zip(position, candidate)) <= 9:
@@ -171,7 +195,7 @@ def verify_leader(nav, name):
         nav.inputs.click(1105, 639)
         frame = nav.wait_for({'solo_setup'}, timeout=12, stable_for=.6)
         nav.save(frame, 'leader-setup')
-        labels = open_leaders(nav, frame)
+        labels = open_leaders(nav, frame, target)
         if not active_leader(labels, target) and not matches_preview(labels, target):
             labels = read_menu(nav, target)
         nav.recording.mark('leader_verified', leader=target)

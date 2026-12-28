@@ -77,3 +77,35 @@ def test_park_dev_is_needs_group_header_and_same_row():
     assert Navigator.park_grid(labels)['一'] == (1034, 207)
     assert not Navigator.park_role_selected([label('轟', 412, 545)], '一')
     assert Navigator.park_role_selected([label('轟', 412, 545), label('ReGLOSS', 411, 518)], '一')
+
+
+@pytest.mark.parametrize('fragment', [[], [label('ne', 552, 455)]])
+def test_first_column_reads_full_name_between_aligned_neighbours(fragment):
+    from daily.rotation import recover_first_column
+    labels = [*fragment, label('Zeta', 677, 453), label('Kaela', 816, 454)]
+    frame = object()
+
+    def read(image, pattern, roi, *, only_rec):
+        assert image is frame and pattern == '^Reine$' and only_rec
+        assert roi == (493, 437, 92, 32)
+        return [SimpleNamespace(text='Reine', box=roi)]
+
+    result = recover_first_column(SimpleNamespace(text=read), frame, labels, 'Reine')
+    assert leader_grid(result)['reine'] == (539, 370)
+    assert 'reine' not in leader_grid(labels)
+
+
+@pytest.mark.parametrize('extra', [[], [label('Kaela', 816, 490)],
+                                   [label('Kaela', 816, 453), label('Risu', 539, 453)]])
+def test_leader_retry_requires_visible_row_and_no_conflicting_name(extra):
+    from daily.rotation import recover_first_column
+    labels = [label('Zeta', 677, 453), *extra]
+    assert recover_first_column(None, None, labels, 'Reine') == labels
+
+
+@pytest.mark.parametrize('names', [[], ['Rei'], ['Reine', 'Reine'], ['Kaela']])
+def test_leader_retry_does_not_guess_a_name_from_position(names):
+    from daily.rotation import recover_first_column
+    labels = [label('Zeta', 677, 453), label('Kaela', 816, 453)]
+    nav = SimpleNamespace(text=lambda *a, **kw: [label(n, 539, 453) for n in names])
+    assert recover_first_column(nav, None, labels, 'Reine') == labels
