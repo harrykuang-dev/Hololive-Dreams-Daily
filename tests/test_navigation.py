@@ -572,6 +572,28 @@ def test_other_menu_after_menu_transition_skips_login_probes(tmp_path, monkeypat
     assert nav.observe().scene == 'other_menu'
 
 
+@pytest.mark.parametrize('box,count', [((1080, 645, 48, 26), 2), ((1000, 620, 30, 20), 0)])
+def test_other_cancel_rechecks_scene_and_position(box, count):
+    pages = iter(['other_menu', 'other_menu', 'main_menu'])
+    clicks = []
+    nav = SimpleNamespace(wait_for=lambda *a, **kw: SimpleNamespace(scene=next(pages)),
+                          text=lambda *a: [SimpleNamespace(box=box)],
+                          inputs=SimpleNamespace(click=lambda *xy: clicks.append(xy)))
+    assert Navigator.close_other_menu(nav).scene == 'main_menu'
+    assert clicks == [(1104, 658)] * count
+
+
+def test_other_cancel_stops_when_unresponsive():
+    clicks = []
+    nav = SimpleNamespace(wait_for=lambda *a, **kw: SimpleNamespace(scene='other_menu'),
+                          text=lambda *a: [SimpleNamespace(box=(1080, 645, 48, 26))],
+                          inputs=SimpleNamespace(click=lambda *xy: clicks.append(xy)),
+                          save=lambda *a: 'evidence')
+    with pytest.raises(NavigationError, match='evidence'):
+        Navigator.close_other_menu(nav)
+    assert len(clicks) == 3
+
+
 def test_other_menu_rejects_duplicate_labels(tmp_path):
     context = Context(['客服諮詢', '客服諮詢', '標題畫面'])
     nav = Navigator(context, Path(__file__).resolve().parents[1] / 'resource', tmp_path)

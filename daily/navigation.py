@@ -726,6 +726,23 @@ class Navigator:
                 raise
             return self.wait_for(destinations, timeout=12, stable_for=.45)
 
+    def close_other_menu(self):
+        for attempt in range(4):
+            page = self.wait_for({'other_menu', 'main_menu', 'home'}, timeout=6,
+                                 stable_for=.55 if attempt else .14)
+            if page.scene != 'other_menu':
+                return page
+            if attempt == 3:
+                break
+            buttons = self.text(page, '取消$', (990, 610, 240, 100))
+            if len(buttons) != 1:
+                continue
+            x, y, w, h = buttons[0].box
+            cx, cy = int(x+w/2), int(y+h/2)
+            if 1050 <= cx <= 1170 and 640 <= cy <= 680:
+                self.inputs.click(cx, cy)
+        raise NavigationError(f'其他選單未關閉：{self.save(page, "other-menu-stuck")}')
+
     def to_home(self):
         observation = self.observe()
         if observation.scene is None and (close := self.high_low_idle_table(observation)):
@@ -766,7 +783,7 @@ class Navigator:
         if observation.scene in {'fishing_result', 'fishing_failure'}:
             return self.click_text(observation.scene, r'^[×xX✕]?\s*取消$', 'home', roi=(720, 620, 230, 80))
         if observation.scene == 'other_menu':
-            observation = self.click_text('other_menu', '取消$', 'main_menu', roi=(990, 610, 240, 100))
+            observation = self.close_other_menu()
         if observation.scene == 'live_result':
             # Recover a result left open by an earlier run without starting or
             # counting another song. This path only advances reward pages.
