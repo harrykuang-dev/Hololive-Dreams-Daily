@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .contracts import ConfigurationError, TaskResult, TaskStatus
 from .navigation import NavigationError
-from .resources import EnergySettings
+from .resources import EnergySettings, record_post_round_energy
 from .minigames import MinigameResults, start_minigame
 from .capture import worker_capture
 from .workers import WorkerSupervisor
@@ -69,5 +69,6 @@ class JumpRunner(MinigameResults):
             evidence = self.nav.save(result, 'jump-round-result')
             completed += 1
             self.progress(TaskResult(TaskStatus.RUNNING, '已確認跳繩結果，正在離開結果頁', completed, evidence))
-            self.finish_result()
+            returned = self.finish_result()
+            record_post_round_energy(self.nav, returned, task='jump_rope', round_number=number)
         return TaskResult(TaskStatus.COMPLETE, f'已確認{completed}局跳繩結果並返回設定頁', completed, evidence)

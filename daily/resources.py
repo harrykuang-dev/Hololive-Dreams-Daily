@@ -90,7 +90,7 @@ def record_post_round_energy(nav, observation, *, task, round_number):
     recording = getattr(nav, 'recording', None)
     if recording is None or observation is None:
         return
-    scenes = {'cooking': {'cooking_setup'},
+    scenes = {'cooking': {'cooking_setup'}, 'jump_rope': {'jump_setup'},
               'solo_live': {'live_portal', 'song_select', 'solo_setup'}}
     balance = ResourceObservation(None, None)
     if observation.scene in scenes[task]:
@@ -118,10 +118,6 @@ class EnergySelection:
                 and type(self.resource.available) is int and 0 < self.resource.available < self.cost):
             return self.resource.available
         return self.cost
-
-    def affordable_for(self, task):
-        return (task not in {'jump_rope', 'cooking'} or self.multiplier == 0
-                or (self.cost > 0 and self.resource.permits(self.cost)))
 
     def cost_at_setup(self, displayed_cost, resource):
         if type(displayed_cost) is not int or displayed_cost < 0 or type(self.cost) is not int:
@@ -199,11 +195,8 @@ class EnergySettings:
             selection = updated
         else:
             raise NavigationError('能量倍率調整次數已達上限')
-        if not selection.affordable_for(task):
-            self.nav.cancel_energy_settings()
-            label = '料理' if task == 'cooking' else '跳繩'
-            raise ResourceUnavailable(f'{label}需要 {selection.cost} 點，現有 {selection.resource.available} 點，未開局')
-        if required_cost is not None and (selection.cost != required_cost or selection.effective_cost != required_cost):
+        if required_cost is not None and (selection.cost != required_cost or (
+                task != 'cooking' and selection.effective_cost != required_cost)):
             self.nav.cancel_energy_settings()
             raise ResourceUnavailable(f'本局須消耗 {required_cost} 點能量，畫面顯示 {selection.effective_cost}，未開局')
         if recording := getattr(self.nav, 'recording', None):
@@ -234,6 +227,9 @@ class EnergySettings:
             displayed = read_setup_cost(self.nav, frame)
             resource = (read_energy_balance(self.nav, frame)
                         if selection.empty_energy_play or selection.partial_energy_play else selection.resource)
+            if (task in {'jump_rope', 'cooking'} and attempts < 3 and resource == selection.resource
+                    and selection.cost_at_setup(displayed, resource) is None):
+                return None
             if displayed is not None and resource.permits(0):
                 return displayed, resource
 

@@ -12,18 +12,20 @@ def start_minigame(nav, task, status, energy, budget, before_input=lambda: None)
         raise NavigationError('此任務不支援小遊戲資源授權')
     if status.get('phase') != 'capture_ready':
         raise NavigationError('小遊戲模組尚未確認擷取就緒')
-    observation = nav.observe()
-    if observation.scene != scene:
-        raise FrameUnconfirmed('尚未確認小遊戲開始前畫面')
-    buttons = nav.text(observation, '^遊玩$', (980, 610, 260, 85))
-    resource = read_energy_balance(nav, observation)
-    displayed_cost = read_setup_cost(nav, observation)
-    cost = energy.cost_at_setup(displayed_cost, resource)
+    for _ in range(3):
+        observation = nav.observe()
+        if observation.scene != scene:
+            raise FrameUnconfirmed('尚未確認小遊戲開始前畫面')
+        buttons = nav.text(observation, '^遊玩$', (980, 610, 260, 85))
+        resource = read_energy_balance(nav, observation)
+        displayed_cost = read_setup_cost(nav, observation)
+        cost = energy.cost_at_setup(displayed_cost, resource)
+        if cost is not None or resource != energy.resource or len(buttons) != 1:
+            break
     if len(buttons) != 1 or displayed_cost is None or not resource.permits(0):
         raise FrameUnconfirmed('尚未確認小遊戲的體力、消耗量或遊玩按鈕')
     explicit_free = energy.multiplier == 0 and energy.cost == 0
-    if (not energy.affordable_for(task) or cost is None or cost != energy.effective_cost
-            or not resource.permits(cost, budget)
+    if (cost is None or cost != energy.effective_cost or not resource.permits(cost, budget)
             or (cost == 0 and resource.available != 0 and not explicit_free)):
         raise ResourceUnavailable('小遊戲實際消耗或本次資源上限不符，未開始遊玩')
     def check_fresh(*, reserved=False):

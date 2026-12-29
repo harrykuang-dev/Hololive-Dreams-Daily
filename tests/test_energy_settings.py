@@ -17,6 +17,7 @@ def test_resource_fraction_keeps_numbers_and_rejects_ambiguous_ocr(text, availab
 
 
 @pytest.mark.parametrize('scene,text,available', [
+    ('jump_setup', '5/100', 5), ('jump_setup', '0/100', 0),
     ('cooking_setup', '0/100', 0), ('cooking_setup', '3/100', 3),
     ('cooking_setup', '0/1O', None), ('home', '0/100', None),
 ])
@@ -24,7 +25,8 @@ def test_post_round_energy_records_observed_balance_and_saves_zero_only(scene, t
     events = []
     nav = SimpleNamespace(text=lambda *args: [SimpleNamespace(text=text)], save=lambda *args: 'zero.png',
                           recording=SimpleNamespace(mark=lambda event, **data: events.append((event, data))))
-    record_post_round_energy(nav, Observation(None, scene, 0), task='cooking', round_number=2)
+    task = 'jump_rope' if scene == 'jump_setup' else 'cooking'
+    record_post_round_energy(nav, Observation(None, scene, 0), task=task, round_number=2)
     assert events[0][0] == 'energy_balance_after_round'
     assert events[0][1]['resource']['available'] == available
     assert events[0][1]['evidence'] == ('zero.png' if available == 0 else None)
@@ -153,29 +155,36 @@ def test_partial_energy_confirmation_keeps_the_observed_balance_and_accepts_only
     assert calls == ['confirm']  # This only changes settings, never starts a song.
 
 
-def test_daily_cooking_rejects_partial_energy_before_confirmation():
+def test_daily_cooking_rejects_wrong_nominal_cost():
     actions = []
     nav = SimpleNamespace(open_energy_settings=lambda task: object(),
                           cancel_energy_settings=lambda: actions.append('cancel'))
     settings = EnergySettings(nav)
     settings.wait_read = lambda ob: (
-        ob, EnergySelection(1, 30, ResourceObservation(17, 100), partial_energy_play=True))
+        ob, EnergySelection(1, 20, ResourceObservation(17, 100), partial_energy_play=True))
     with pytest.raises(ResourceUnavailable, match='30'):
         settings.configure('cooking', 1, 90, required_cost=30)
     assert actions == ['cancel']
 
 
-@pytest.mark.parametrize('task,cost', [('jump_rope', 15), ('cooking', 30)])
-@pytest.mark.parametrize('balance', [0, 11, -1])
-def test_minigame_requires_full_cost_before_confirming(task, cost, balance):
-    available = cost - 1 if balance == -1 else balance
+@pytest.mark.parametrize('task,scene,cost', [('cooking', 'cooking_setup', 30), ('jump_rope', 'jump_setup', 15)])
+@pytest.mark.parametrize('balance', [0, 5])
+def test_low_energy_minigame_keeps_nominal_cost_and_checks_budget(task, scene, cost, balance):
     actions = []
-    nav = SimpleNamespace(open_energy_settings=lambda task: object(),
-                          cancel_energy_settings=lambda: actions.append('cancel'))
+    def text(frame, pattern, roi):
+        value = f'{balance}/100' if roi == (1025, 25, 145, 60) else f'×{cost}'
+        return [SimpleNamespace(text=value, box=(0, 0, 1, 1))]
+    nav = SimpleNamespace(open_energy_settings=lambda task: object(), text=text,
+                          cancel_energy_settings=lambda: actions.append('cancel'),
+                          click_text=lambda *a, **kw: actions.append('confirm') or SimpleNamespace(scene=scene))
     settings = EnergySettings(nav)
-    settings.wait_read = lambda ob: (
-        ob, EnergySelection(1, cost, ResourceObservation(available, 100),
-                            empty_energy_play=available == 0, partial_energy_play=available > 0))
-    with pytest.raises(ResourceUnavailable, match=str(cost)):
-        settings.configure(task, 1, None)
-    assert actions == ['cancel']
+    selection = EnergySelection(1, cost, ResourceObservation(balance, 100),
+                                empty_energy_play=balance == 0, partial_energy_play=balance > 0)
+    settings.wait_read = lambda ob: (ob, selection)
+    required = cost if task == 'cooking' else None
+    assert settings.configure(task, 1, balance, required_cost=required) == selection
+    assert actions == ['confirm']
+    if balance:
+        with pytest.raises(ResourceUnavailable):
+            settings.configure(task, 1, balance - 1, required_cost=required)
+        assert actions == ['confirm', 'cancel']
