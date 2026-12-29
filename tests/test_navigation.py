@@ -692,8 +692,9 @@ def test_startup_unit_returns_through_confirmed_parent(path):
     assert tuple(calls) == path
 
 
-@pytest.mark.parametrize('route', [('event_missions', 'event_list', 'home'), ('event_list', 'home')])
-def test_startup_returns_from_event_pages(route):
+@pytest.mark.parametrize('route', [('event_missions', 'event_list', 'home'), ('event_list', 'home'),
+                                   ('raft_setup', 'home'), ('cooking_setup', 'home'), ('jump_setup', 'home')])
+def test_startup_returns_from_known_menus(route):
     nav = Navigator.__new__(Navigator)
     scenes = iter(route)
     state = [next(scenes)]

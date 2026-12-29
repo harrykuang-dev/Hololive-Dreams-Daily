@@ -39,6 +39,8 @@ def run_raft(nav, root, data, config, progress):
         nonlocal spent
         if record.get('hwnd') != nav.recording.hwnd:
             raise WorkerError('浮台棋與錄影視窗不符')
+        if not config.entry_only and record['phase'] == 'challenge_low_energy':
+            raise ResourceUnavailable('浮台棋續關能量不足，未開局或補充能量')
         if not config.entry_only and config.resource_budget is not None:
             cost = read_cost(nav, record['phase'])
             if spent + cost > config.resource_budget:

@@ -348,7 +348,8 @@ class Navigator:
         while True:
             observation = self.observe()
             if startup and 'home' in scenes:
-                if observation.scene in {'event_missions', 'event_home', 'event_list'}:
+                if observation.scene in {'event_missions', 'event_home', 'event_list', 'raft_continue',
+                                         'raft_setup', 'cooking_setup', 'jump_setup'}:
                     return self.to_home()
                 back = {'multi_portal': 'live_portal', 'solo_setup': 'song_select',
                         'live_unit': 'multi_portal',

@@ -81,7 +81,8 @@ def test_raft_cost_rejects_uncertain_readings(readings):
         raft.read_cost(nav, 'challenge_continue')
 
 
-def test_raft_budget_is_cumulative_and_checked_before_start(tmp_path, monkeypatch):
+@pytest.mark.parametrize('phase', ['challenge_continue', 'challenge_low_energy'])
+def test_raft_budget_is_cumulative_and_checked_before_start(tmp_path, monkeypatch, phase):
     for name in ('runtime/modules/python.exe', 'upstream/holodori/components/puka_puka/pilot.py'):
         path = tmp_path/name
         path.parent.mkdir(parents=True)
@@ -92,14 +93,16 @@ def test_raft_budget_is_cumulative_and_checked_before_start(tmp_path, monkeypatc
     starts = []
     def run(config, on_ready, **kwargs):
         assert config.rounds == 1
-        on_ready({'hwnd': 123, 'phase': 'challenge_continue'})
+        on_ready({'hwnd': 123, 'phase': phase})
         starts.append(True)
         return NS(completed=1)
     monkeypatch.setattr(raft, 'WorkerSupervisor', lambda *a, **kw: NS(run=run))
     result = raft.run_raft(nav, tmp_path, tmp_path, TaskConfig('puka_puka', rounds=2, resource_budget=39),
                            lambda result: None)
-    assert starts == [True]
-    assert result.status == TaskStatus.SKIPPED and result.completed_rounds == 1
+    assert starts == ([True] if phase == 'challenge_continue' else [])
+    assert result.status == TaskStatus.SKIPPED and result.completed_rounds == len(starts)
+    if phase == 'challenge_low_energy':
+        assert '能量不足' in result.reason
 
 
 @pytest.mark.parametrize('mismatch', ['missing', 'swapped', 'duplicate', 'multi', None])
