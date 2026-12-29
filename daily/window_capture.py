@@ -25,4 +25,19 @@ def request_game_foreground(hwnd):
         restore(hwnd, 9)  # SW_RESTORE
     activate = user32.SetForegroundWindow
     activate.argtypes = [wintypes.HWND]
-    activate(hwnd)
+    if activate(hwnd) or game_in_foreground(hwnd):
+        return
+    try:
+        from comtypes import COMError, CoInitialize, CoUninitialize
+        from comtypes.client import CreateObject, GetModule
+        CoInitialize()
+    except (ImportError, OSError):
+        return
+    try:
+        api = GetModule('UIAutomationCore.dll')
+        ui = CreateObject(api.CUIAutomation, interface=api.IUIAutomation)
+        ui.ElementFromHandle(hwnd).SetFocus()
+    except (COMError, OSError):
+        return
+    finally:
+        CoUninitialize()

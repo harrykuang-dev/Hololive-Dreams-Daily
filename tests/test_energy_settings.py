@@ -165,15 +165,17 @@ def test_daily_cooking_rejects_partial_energy_before_confirmation():
     assert actions == ['cancel']
 
 
-@pytest.mark.parametrize('available', [0, 11, 14])
-def test_jump_requires_full_cost_before_confirming(available):
+@pytest.mark.parametrize('task,cost', [('jump_rope', 15), ('cooking', 30)])
+@pytest.mark.parametrize('balance', [0, 11, -1])
+def test_minigame_requires_full_cost_before_confirming(task, cost, balance):
+    available = cost - 1 if balance == -1 else balance
     actions = []
     nav = SimpleNamespace(open_energy_settings=lambda task: object(),
                           cancel_energy_settings=lambda: actions.append('cancel'))
     settings = EnergySettings(nav)
     settings.wait_read = lambda ob: (
-        ob, EnergySelection(1, 15, ResourceObservation(available, 100),
+        ob, EnergySelection(1, cost, ResourceObservation(available, 100),
                             empty_energy_play=available == 0, partial_energy_play=available > 0))
-    with pytest.raises(ResourceUnavailable, match='15'):
-        settings.configure('jump_rope', 1, None)
+    with pytest.raises(ResourceUnavailable, match=str(cost)):
+        settings.configure(task, 1, None)
     assert actions == ['cancel']

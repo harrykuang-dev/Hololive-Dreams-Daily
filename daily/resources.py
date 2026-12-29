@@ -120,7 +120,8 @@ class EnergySelection:
         return self.cost
 
     def affordable_for(self, task):
-        return task != 'jump_rope' or self.multiplier == 0 or (self.cost > 0 and self.resource.permits(self.cost))
+        return (task not in {'jump_rope', 'cooking'} or self.multiplier == 0
+                or (self.cost > 0 and self.resource.permits(self.cost)))
 
     def cost_at_setup(self, displayed_cost, resource):
         if type(displayed_cost) is not int or displayed_cost < 0 or type(self.cost) is not int:
@@ -200,7 +201,8 @@ class EnergySettings:
             raise NavigationError('能量倍率調整次數已達上限')
         if not selection.affordable_for(task):
             self.nav.cancel_energy_settings()
-            raise ResourceUnavailable(f'跳繩需要 {selection.cost} 點，現有 {selection.resource.available} 點，未開局')
+            label = '料理' if task == 'cooking' else '跳繩'
+            raise ResourceUnavailable(f'{label}需要 {selection.cost} 點，現有 {selection.resource.available} 點，未開局')
         if required_cost is not None and (selection.cost != required_cost or selection.effective_cost != required_cost):
             self.nav.cancel_energy_settings()
             raise ResourceUnavailable(f'本局須消耗 {required_cost} 點能量，畫面顯示 {selection.effective_cost}，未開局')
