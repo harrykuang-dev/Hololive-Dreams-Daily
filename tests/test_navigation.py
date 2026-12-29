@@ -419,7 +419,7 @@ def test_main_menu_requires_multiple_distinct_menu_labels(tmp_path):
 @pytest.mark.parametrize('scene,expected', [
     ('gifts', [{'main_menu', 'home'}, {'home'}]),
     ('multi_portal', [{'live_portal'}, {'home'}]),
-    ('event_missions', [{'event_home'}, {'event_list'}, {'home'}])])
+    ('event_missions', [{'event_home', 'event_list', 'home'}, {'event_list', 'home'}, {'home'}])])
 def test_nested_reward_pages_return_through_observed_parents(scene, expected):
     navigator = Navigator.__new__(Navigator)
     navigator.observe = lambda: Observation(None, scene, 0)
@@ -428,7 +428,7 @@ def test_nested_reward_pages_return_through_observed_parents(scene, expected):
     navigator.inputs = SimpleNamespace(click=lambda *args: clicks.append(args))
     def wait(scenes, **kwargs):
         destinations.append(scenes)
-        scene = next(iter(scenes - {'home'} or scenes))
+        scene = 'event_home' if 'event_home' in scenes else next(iter(scenes - {'home'} or scenes))
         return Observation(None, scene, 0)
     navigator.wait_for = wait
     assert navigator.to_home().scene == 'home'
@@ -690,3 +690,19 @@ def test_startup_unit_returns_through_confirmed_parent(path):
     nav.leave_menu = leave
     assert nav.wait_for({'home'}, timeout=5, startup=True).scene == 'home'
     assert tuple(calls) == path
+
+
+@pytest.mark.parametrize('route', [('event_missions', 'event_list', 'home'), ('event_list', 'home')])
+def test_startup_returns_from_event_pages(route):
+    nav = Navigator.__new__(Navigator)
+    scenes = iter(route)
+    state = [next(scenes)]
+    clicks = []
+    def close(x, y):
+        clicks.append((x, y))
+        state[0] = next(scenes)
+    nav.inputs = SimpleNamespace(click=close)
+    nav.vision = SimpleNamespace(match=lambda *args: None)
+    nav.observe = lambda: Observation(None, state[0], 0)
+    assert nav.wait_for({'home'}, startup=True, timeout=3).scene == 'home'
+    assert clicks == [(1223, 55)] * (len(route) - 1)

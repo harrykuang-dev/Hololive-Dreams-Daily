@@ -348,6 +348,8 @@ class Navigator:
         while True:
             observation = self.observe()
             if startup and 'home' in scenes:
+                if observation.scene in {'event_missions', 'event_home', 'event_list'}:
+                    return self.to_home()
                 back = {'multi_portal': 'live_portal', 'solo_setup': 'song_select',
                         'live_unit': 'multi_portal',
                         'song_select': 'live_portal', 'live_portal': 'home',
@@ -849,6 +851,8 @@ class Navigator:
             if observation.scene in {'cooking_setup', 'jump_setup', 'raft_setup', 'gifts'}:
                 # These pages can also close directly to the park.
                 destinations.add('home')
+            if observation.scene in {'event_missions', 'event_home'}:
+                destinations.update({'event_list', 'home'})
             if observation.scene == 'live_unit':
                 destinations.update({'main_menu', 'home'})
             if observation.scene in {'solo_setup', 'song_select', 'multi_portal', 'live_unit'}:
@@ -865,6 +869,8 @@ class Navigator:
                         raise
                     self.inputs.click(1223, 55)
                     observation = self.wait_for(destinations)
+            elif observation.scene in {'event_missions', 'event_home'}:
+                observation = self.wait_for(destinations, timeout=10)
             else:
                 observation = self.wait_for(destinations)
         if observation.scene == 'home':
@@ -902,9 +908,11 @@ class Navigator:
                     self.inputs.pause(.2)
             return self.wait_for({'home'})
         # These screens have the visibly recorded close button at top right.
+        if observation.scene == 'event_list':
+            self.inputs.click(1223, 55)
+            return self.wait_for({'home'}, timeout=10)
         if observation.scene in {'live_portal', 'minigame_portal', 'daily_missions',
                                  'achievements', 'event_missions', 'gifts',
-                                 'event_list',
                                  'fishing_setup_second', 'main_menu'}:
             self.inputs.click(1223, 55)
             return self.wait_for({'home'})
