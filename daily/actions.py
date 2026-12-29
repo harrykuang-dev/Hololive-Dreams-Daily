@@ -78,17 +78,21 @@ def wait_for_game_foreground(hwnd, stopping):
         raise Cancelled('已停止')
     if game_in_foreground(hwnd):
         return
-    print(f'等待遊戲切到前景（最多 {FOREGROUND_WAIT} 秒）；若未自動切換，請點一下遊戲視窗。',
-          flush=True)
+    print(f'等待空閒後恢復遊戲前景（最多 {FOREGROUND_WAIT} 秒）', flush=True)
     request_game_foreground(hwnd)
     deadline = time.monotonic() + FOREGROUND_WAIT
+    retry = deadline - FOREGROUND_WAIT + 3
     while True:
         if stopping():
             raise Cancelled('已停止')
         if game_in_foreground(hwnd):
             return
-        if time.monotonic() >= deadline:
+        now = time.monotonic()
+        if now >= deadline:
             raise NavigationError('等待遊戲前景逾時，未開始任何日常操作')
+        if now >= retry:
+            request_game_foreground(hwnd)
+            retry = now + 3
         time.sleep(.1)
 
 
@@ -147,6 +151,8 @@ class RunDailyTask(CustomAction):
                     refresh_input_scale(context.tasker.controller)
             navigator = Navigator(context, ROOT / 'resource', data / 'evidence' / self.session,
                                   recording=recording)
+            if hasattr(navigator, 'bind_focus'):
+                navigator.bind_focus(placement)
             from .capture import NavigationFrames
             navigator.frames = NavigationFrames(recording.hwnd)
             navigator.daily_attempts = ledger

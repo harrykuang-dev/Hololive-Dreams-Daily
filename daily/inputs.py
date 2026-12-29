@@ -24,6 +24,7 @@ class Inputs:
         self.guard, self.trace = guard, trace
         self.held: set[int] = set()
         self._owner = threading.get_ident()
+        self.validate = lambda *args: None
 
     def check(self):
         if threading.get_ident() != self._owner:
@@ -40,12 +41,16 @@ class Inputs:
 
     def down(self, key: int, *, before_post=None):
         self.check()
+        if key != self.RIGHT_ALT:
+            self.validate()
         self.trace('key_down', key=key)
         # Audit hooks can block while recording, cancellation or supervision
         # changes. Recheck before posting any new system input.
         self.check()
         if before_post is not None:
             before_post()
+        if key != self.RIGHT_ALT:
+            self.validate()
         # Remember it before posting: a failed acknowledgement can still mean key-down happened.
         self.held.add(key)
         self.wait(self.controller.post_key_down(key))
@@ -73,6 +78,7 @@ class Inputs:
         self.check()
         with self.cursor():
             self.check()
+            self.validate(x, y)
             self.trace('click', x=x, y=y)
             self.check()
             if before_post is not None:
@@ -81,6 +87,7 @@ class Inputs:
 
     def swipe(self, x, start, end, duration=650):
         with self.cursor():
+            self.validate()
             self.trace('swipe', x=x, start=start, end=end, duration=duration)
             self.check()
             self.wait(self.controller.post_swipe(x, start, x, end, duration))
@@ -102,12 +109,14 @@ class Inputs:
 
     def look(self, dx: int, dy: int = 0):
         self.check()
+        self.validate()
         if self.held:
             raise InputFailure('Camera movement requires released keys')
         if any(type(value) is not int or abs(value) > 120 for value in (dx, dy)):
             raise ValueError('Camera segments must be integers within120pixels')
         self.trace('mouse_move', dx=dx, dy=dy, mode='camera')
         self.check()
+        self.validate()
         self.wait(self.controller.post_relative_move(dx, dy))
 
     def pause(self, duration: float):

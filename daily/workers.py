@@ -87,10 +87,18 @@ class WorkerSupervisor:
                     win32job.SetInformationJobObject(job, kind, info)
                     win32job.AssignProcessToJobObject(job, int(self.process._handle))
                 stopping_at = None
+                pending = directory / 'focus_pending'
+                resume_at = None
                 while self.process.poll() is None:
                     if guard_error is None:
                         try:
                             self.guard()
+                            if config.task == 'jump_rope' and pending.exists():
+                                if resume_at is None:
+                                    resume_at = time.monotonic() + .45
+                                elif time.monotonic() >= resume_at:
+                                    pending.unlink(missing_ok=True)
+                                    resume_at = None
                         except Exception as error:
                             guard_error = error
                     status = self.read_status(status_path, job_id)

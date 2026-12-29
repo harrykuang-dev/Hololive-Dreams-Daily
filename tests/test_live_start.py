@@ -232,10 +232,12 @@ def test_live_waits_for_a_fresh_energy_read_before_the_only_click():
     assert clicks == [(1150, 650)]
 
 
-@pytest.mark.parametrize('compact,digit,cost', [('×5', '5', 5), ('×51', '5', 51), ('×5', '1', 51)])
-def test_separator_requires_two_independent_fields(compact, digit, cost):
+@pytest.mark.parametrize('wide,compact,digit,cost', [
+    ('×51', '×5', '5', 5), ('×51', '×51', '5', 51), ('×51', '×5', '1', 51),
+    ('×31', '×3', '3', 3), ('×31', '×3', '1', 31), ('×21', '×2', '2', 2)])
+def test_separator_requires_two_independent_fields(wide, compact, digit, cost):
     def text(frame, expected, roi, **kwargs):
-        fields = {1025: '5/10', 840: '×51', 845: compact, 864: digit}
+        fields = {1025: '5/10', 840: wide, 845: compact, 864: digit}
         return [SimpleNamespace(text=fields[roi[0]])]
     assert read_setup_cost(SimpleNamespace(text=text), SimpleNamespace(scene='solo_setup')) == cost
 

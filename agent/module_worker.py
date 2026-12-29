@@ -147,7 +147,25 @@ def main():
                     authorization['error'] = error
                     stopped.set()
                     session.stop()
-            focus = FocusRecovery(diagnostics=True, sink=capture_event)
+            from daily.window_capture import game_in_foreground, game_pid
+
+            class ParentFocus(FocusRecovery):
+                def ensure(self, hwnd, *, stopped, release=lambda: None):
+                    if game_in_foreground(hwnd):
+                        return not stopped()
+                    release()
+                    pid = game_pid(hwnd)
+                    pending = args.status.parent / 'focus_pending'
+                    pending.touch()
+                    while not stopped() and not cancelled():
+                        if game_pid(hwnd) != pid:
+                            return False
+                        if not pending.exists() and game_in_foreground(hwnd):
+                            return True
+                        time.sleep(.05)
+                    return False
+
+            focus = ParentFocus(diagnostics=True, sink=capture_event)
             def make_bot(options, **kwargs):
                 upstream_stop = kwargs.pop('stop_requested')
                 return JumpRopeBot(replace(options, auto_start=False), detector=detector,
@@ -161,6 +179,7 @@ def main():
             session = BatchSession(SessionConfig(rounds=config.rounds, stop_hotkey=stop_key,
                 diagnostics=True, score_limit=config.score_limit),
                 bot_factory=make_bot, base=args.status.parent / 'diagnostics', notify=report_jump)
+            session.focus_recovery = focus
             stop_hooks.append(session.stop)
             if stopped.is_set(): session.stop()
             session.run()

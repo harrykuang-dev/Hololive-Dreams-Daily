@@ -28,10 +28,10 @@ def run(config_path):
 
     try:
         def check_window():
-            if not game_in_foreground(config['hwnd']):
-                raise RecordingError('遊戲視窗不在前景，停止錄影')
+            return game_in_foreground(config['hwnd'])
 
-        check_window()
+        if not check_window():
+            raise RecordingError('遊戲視窗不在前景，未啟動錄影')
         capture = GameFrames(config["hwnd"], fps=10)
         recording = FrameRecording(capture, directory, 'game', check_window=check_window)
         recording.start()
@@ -42,7 +42,9 @@ def run(config_path):
                 raise RecordingError('主程序已結束，停止錄影')
             if time.monotonic() >= deadline:
                 raise RecordingError('錄影已達兩小時上限')
-            status('ready', paths=recording.paths(), frames=recording.frames)
+            status('ready', paths=recording.paths(), frames=recording.frames,
+                   focus_paused=recording.focus_paused, focus_epoch=recording.focus_epoch,
+                   game_frame_at=recording.game_frame_at)
             time.sleep(.1)
         recording.stop()
         status('complete', paths=recording.paths(), frames=recording.frames)

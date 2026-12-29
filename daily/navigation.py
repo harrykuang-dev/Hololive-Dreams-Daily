@@ -11,7 +11,7 @@ import cv2
 
 from .inputs import Inputs
 from .vision import Match, Vision, selected_difficulty, template_scores
-from .window_capture import game_in_foreground
+from .window_capture import game_in_foreground, game_pid, recover_foreground
 
 
 class NavigationError(RuntimeError):
@@ -59,6 +59,12 @@ class Navigator:
         self.context = context
         self.controller = context.tasker.controller
         self.recording = recording
+        self._focus_epoch = 0
+        self._restores = 0
+        self._last_capture = None
+        self._resume_image = None
+        self._game_pid = None
+        self._placement = None
         options = {'guard': self._check_game, 'trace': recording.mark} if recording else {}
         self.inputs = Inputs(self.controller, stopping=lambda: context.tasker.stopping, **options)
         self.vision = Vision(resources)
@@ -67,14 +73,64 @@ class Navigator:
         self._unknown_recovery_used = False
         evidence.mkdir(parents=True, exist_ok=True)
 
+    def bind_focus(self, placement):
+        self._game_pid = game_pid(self.recording.hwnd)
+        self._placement = placement
+        self.inputs.validate = self._validate_resume
+
     def _check_game(self):
-        self.recording.check()
+        status = self.recording.check() or {}
         hwnd = getattr(self.recording, 'hwnd', None)
-        if hwnd is not None and not game_in_foreground(hwnd):
+        if hwnd is None:
+            return
+        if (game_in_foreground(hwnd) and not status.get('focus_paused')
+                and status.get('focus_epoch', 0) == self._focus_epoch):
+            return
+        if self._game_pid is None:
             raise NavigationError('遊戲視窗已離開前景，停止操作')
+        held = bool(self.inputs.held)
+        self.inputs.release_all()
+        self.recording.mark('foreground_lost')
+        self._focus_epoch = recover_foreground(self.recording, self._game_pid,
+                                               self.inputs.stopping, self._placement)
+        self._restores += 1
+        self._resume_image = self._last_capture
+        self.recording.mark('foreground_restored', epoch=self._focus_epoch)
+        if held:
+            raise NavigationError('失焦時按鍵已釋放，中止未完成的輸入')
+
+    def _validate_resume(self, x=None, y=None):
+        previous = self._resume_image
+        if previous is None:
+            return
+        current = self.capture_frame().image
+        old = self.vision.normalize(previous)
+        if x is None or not self.vision.scene(old) or self.vision.scene(old) != self.vision.scene(current):
+            raise NavigationError('恢復前景後畫面未確認，取消原操作')
+        roi = (slice(max(0, y-32), y+32), slice(max(0, x-64), x+64))
+        if cv2.norm(old[roi], current[roi], cv2.NORM_L1) / old[roi].size > 8:
+            raise NavigationError('恢復前景後按鈕已變更，取消原操作')
+        self.inputs.check()
+        if self._resume_image is not None:
+            raise NavigationError('畫面再次失焦')
 
     def _screencap(self):
-        self.inputs.check()
+        while True:
+            self.inputs.check()
+            generation = getattr(self, '_restores', 0)
+            try:
+                frame = self._read_frame()
+            except (RuntimeError, TimeoutError):
+                self.inputs.check()
+                if generation == getattr(self, '_restores', 0):
+                    raise
+                continue
+            if generation == getattr(self, '_restores', 0):
+                self._last_capture = frame[0]
+                self._resume_image = None
+                return frame
+
+    def _read_frame(self):
         if getattr(self, 'frames', None) is not None:
             try:
                 frame = self.frames.read(fresh=True, stopping=lambda: self.context.tasker.stopping)

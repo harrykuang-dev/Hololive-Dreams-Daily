@@ -39,6 +39,9 @@ class FrameRecording:
         self._last_frame = None
         self._started = time.monotonic()
         self.frames = 0
+        self.focus_paused = False
+        self.focus_epoch = 0
+        self.game_frame_at = 0.0
 
     def paths(self):
         return {'video': str(self.video), 'timeline': str(self.timeline), 'fps': self.FPS}
@@ -72,15 +75,34 @@ class FrameRecording:
         if time.monotonic() - self._last_frame > self.MAX_FRAME_AGE:
             raise RecordingError('錄影超過三秒未取得新畫面，停止遊戲操作')
 
+    def _blank(self):
+        import numpy as np
+        if not self.focus_paused:
+            self.focus_paused = True
+            self.focus_epoch += 1
+            self.mark('capture_paused', epoch=self.focus_epoch)
+        return np.zeros((720, 1280, 3), dtype=np.uint8)
+
     def _capture(self):
-        self.check_window()
         from .capture import GameFrames
         if isinstance(self.controller, GameFrames):
-            image, timestamp = self.controller.read()
-            self.check_window()
+            if self.check_window() is False:
+                return self._blank()
+            try:
+                image, timestamp = self.controller.read(fresh=self.focus_paused)
+            except Exception:
+                if self.check_window() is False:
+                    return self._blank()
+                raise
+            if self.check_window() is False:
+                return self._blank()
             if time.monotonic() - timestamp > self.MAX_FRAME_AGE:
                 raise RecordingError('DXGI 錄影畫面過期')
+            if self.focus_paused:
+                self.mark('capture_resumed', epoch=self.focus_epoch)
+                self.focus_paused = False
             return Vision.normalize(image)
+        self.check_window()
         job = self.controller.post_screencap().wait()
         self.check_window()
         if not job.succeeded:
@@ -128,6 +150,8 @@ class FrameRecording:
                 self.frames += 1
                 previous = image
                 self._last_frame = captured
+                if not self.focus_paused:
+                    self.game_frame_at = captured
                 self.mark('frame', frame_index=self.frames - 1,
                           video_seconds=(self.frames - 1) / self.FPS)
                 self._ready.set()
@@ -299,6 +323,7 @@ class GameRecording(GameAudit):
         updated = status.get('updated_monotonic', 0)
         if not 0 <= time.monotonic() - updated <= FrameRecording.MAX_FRAME_AGE:
             raise RecordingError('錄影超過三秒未更新，停止遊戲操作')
+        return status
 
     def stop(self):
         try:

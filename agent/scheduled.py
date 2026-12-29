@@ -93,6 +93,12 @@ def run(tasks, *, park_role=None, live_leader=None):
     if not resource.register_custom_action('RunDailyTask', action):
         raise RuntimeError('Action')
     hwnd = game_window(Toolkit.find_desktop_windows, os.startfile)
+    from daily.window_placement import WindowPlacement, restore_game_window
+    from daily.actions import wait_for_game_foreground
+    placement = WindowPlacement.load(ROOT)
+    wait_for_game_foreground(hwnd, lambda: False)
+    if placement is not None:
+        restore_game_window(hwnd, placement, lambda: False)
     controller = Win32Controller(hwnd, Capture.Foreground, Input.Seize, Input.Seize)
     tasker = Tasker()
     if not controller.post_connection().wait().succeeded or not tasker.bind(resource, controller):

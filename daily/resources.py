@@ -55,14 +55,15 @@ def read_setup_cost(nav, observation, *, multiplayer=False):
                     return 1
         values = [match[1] for item in items if
                   (match := re.fullmatch(r'[×xX]?\s*([0-9]{1,2})', item.text.strip()))]
-        if values == ['51']:
+        if len(values) == 1 and re.fullmatch(r'[1-5]1', values[0]):
+            expected = values[0][0]
             compact = nav.text(observation, '^[×xX][0-9]{1,2}$', (845, 585, 43, 40), only_rec=True)
             digit = nav.text(observation, '^[0-9]$', (864, 586, 23, 39), only_rec=True)
-            if (len(compact) == len(digit) == 1 and compact[0].text in ('×5', 'x5', 'X5')
-                    and digit[0].text == '5'):
+            if (len(compact) == len(digit) == 1 and compact[0].text in ('×'+expected, 'x'+expected, 'X'+expected)
+                    and digit[0].text == expected):
                 balance = read_energy_balance(nav, observation)
-                if balance.permits(5) and not balance.permits(51):
-                    return 5
+                if balance.permits(int(expected)) and not balance.permits(int(values[0])):
+                    return int(expected)
         return int(values[0]) if len(values) == 1 else None
     if multiplayer and getattr(observation, 'scene', None) == 'multi_ready':
         # The thin separator next to ×3 can be misread as a 1. Isolate
