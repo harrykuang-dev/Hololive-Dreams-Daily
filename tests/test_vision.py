@@ -20,6 +20,25 @@ def test_unknown_frame_has_no_scene():
     assert vision.scene(np.zeros((720, 1280, 3), dtype=np.uint8)) is None
 
 
+@pytest.mark.parametrize('boost', [True, False])
+def test_solo_setup_soft_outline_requires_boost_button(boost):
+    vision = Vision(ROOT / 'resource')
+    frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+    template = vision.images['solo_setup']
+    noise = (np.indices(template.shape[:2]).sum(0) % 2) * 90
+    frame[100:160, 1020:1220] = np.maximum(template - noise[:, :, None], 0)
+    if boost:
+        frame[631:683, 904:950] = vision.images['solo_boost_button']
+    assert vision.scene(frame) == ('solo_setup' if boost else None)
+
+
+def test_solo_boost_alone_cannot_identify_setup():
+    vision = Vision(ROOT / 'resource')
+    frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+    frame[631:683, 904:950] = vision.images['solo_boost_button']
+    assert vision.scene(frame) is None
+
+
 def test_overlay_cannot_be_normalized_as_an_arbitrary_desktop():
     with pytest.raises(ValueError):
         Vision.normalize(np.zeros((1080, 1728, 3), dtype=np.uint8))

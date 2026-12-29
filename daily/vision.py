@@ -111,6 +111,13 @@ class Vision:
         template = self.images[name]
         scores = template_scores(search, template, name)
         _, score, _, location = cv2.minMaxLoc(scores)
+        if (name == 'solo_setup' and .85 <= score < entry['threshold']
+                and 'solo_boost_button' in self.images and self.match(frame, 'solo_boost_button')):
+            layer = cv2.GaussianBlur(search.min(2), (5, 5), 0)
+            pattern = cv2.GaussianBlur(template.min(2), (5, 5), 0)
+            _, shape_score, _, position = cv2.minMaxLoc(cv2.matchTemplate(layer, pattern, cv2.TM_CCOEFF_NORMED))
+            if shape_score >= .94 and max(abs(a - b) for a, b in zip(position, location)) <= 2:
+                score, location = shape_score, position
         if name == 'solo_boost_button' and .72 <= score < entry['threshold']:
             left, top = location
             candidate = search[top:top+h, left:left+w]
