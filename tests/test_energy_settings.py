@@ -163,3 +163,17 @@ def test_daily_cooking_rejects_partial_energy_before_confirmation():
     with pytest.raises(ResourceUnavailable, match='30'):
         settings.configure('cooking', 1, 90, required_cost=30)
     assert actions == ['cancel']
+
+
+@pytest.mark.parametrize('available', [0, 11, 14])
+def test_jump_requires_full_cost_before_confirming(available):
+    actions = []
+    nav = SimpleNamespace(open_energy_settings=lambda task: object(),
+                          cancel_energy_settings=lambda: actions.append('cancel'))
+    settings = EnergySettings(nav)
+    settings.wait_read = lambda ob: (
+        ob, EnergySelection(1, 15, ResourceObservation(available, 100),
+                            empty_energy_play=available == 0, partial_energy_play=available > 0))
+    with pytest.raises(ResourceUnavailable, match='15'):
+        settings.configure('jump_rope', 1, None)
+    assert actions == ['cancel']

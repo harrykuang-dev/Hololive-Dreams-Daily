@@ -92,17 +92,13 @@ def test_minigame_click_rechecks_freshness_after_pending_progress(tmp_path, monk
     assert events == ['audit']
 
 
-@pytest.mark.parametrize('balance,allowed', [(0,True), (1,False)])
-def test_zero_cost_jump_authorization_requires_fresh_zero_balance(tmp_path, balance, allowed):
+@pytest.mark.parametrize('balance', [0, 1])
+def test_positive_jump_multiplier_cannot_fall_back_to_free_play(tmp_path, balance):
     runner, energy, events = preflight(tmp_path, balance=balance, cost=0)
-    energy = replace(energy, resource=ResourceObservation(0,100), empty_energy_play=True)
-    if allowed:
-        assert runner.start_round({'phase':'capture_ready'}, energy, 0)['cost'] == 0
-        assert events == ['audit', 'click']
-    else:
-        with pytest.raises(ResourceUnavailable):
-            runner.start_round({'phase':'capture_ready'}, energy, 0)
-        assert not events
+    energy = replace(energy, resource=ResourceObservation(0, 100), empty_energy_play=True)
+    with pytest.raises(ResourceUnavailable):
+        runner.start_round({'phase': 'capture_ready'}, energy, 0)
+    assert not events
 
 
 @pytest.mark.parametrize('balance', [0, 53, 180])
@@ -114,20 +110,14 @@ def test_explicit_zero_multiplier_permits_free_play_with_known_energy(tmp_path, 
     assert events == ['audit', 'click']
 
 
-@pytest.mark.parametrize('displayed,balance,budget,policy,allowed', [
-    (15, 10, 10, True, True), (10, 10, 10, True, True),
-    (15, 10, 9, True, False), (15, 11, 10, True, False), (15, 10, 10, False, False)])
-def test_partial_minigame_cost_needs_observed_policy_same_balance_and_budget(tmp_path, displayed, balance, budget, policy, allowed):
+@pytest.mark.parametrize('displayed,balance,budget,policy', [
+    (15, 11, 15, True), (11, 11, 15, True), (15, 11, 9, True), (15, 12, 15, True), (15, 11, 15, False)])
+def test_jump_rejects_partial_energy_even_when_policy_is_visible(tmp_path, displayed, balance, budget, policy):
     runner, _, events = preflight(tmp_path, balance=balance, cost=displayed)
-    energy = EnergySelection(1, 15, ResourceObservation(10, 100), partial_energy_play=policy)
-    if allowed:
-        metadata = runner.start_round({'phase': 'capture_ready'}, energy, budget)
-        assert metadata['cost'] == 10 and metadata['displayed_cost'] == displayed
-        assert events == ['audit', 'click']
-    else:
-        with pytest.raises(ResourceUnavailable):
-            runner.start_round({'phase': 'capture_ready'}, energy, budget)
-        assert not events
+    energy = EnergySelection(1, 15, ResourceObservation(11, 100), partial_energy_play=policy)
+    with pytest.raises(ResourceUnavailable):
+        runner.start_round({'phase': 'capture_ready'}, energy, budget)
+    assert not events
 
 
 @pytest.mark.parametrize('labels,allowed', [(['ō本次跳躍次數','獲得獎勵'],True),

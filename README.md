@@ -32,7 +32,7 @@ Select **Daily routine** to collect and dispatch holoWork, collect park characte
 
 New-profile configuration disables continuing after a failed task. Existing profiles keep their settings. Recorded recovery verified a failed fishing result, two-digit energy editing, event Live result navigation and an expired-item conversion notice. The Holo House handover with a symbolic speaker name now passes offline replay.
 
-Positive but insufficient energy can use the remaining balance only after reading the explicit shortage rule and confirming the same balance and a valid nominal or effective cost at the start gate. Budget and built-in Auto checks still apply. This partial-balance path has offline validation only; recorded native testing remains pending. No replenishment is performed.
+Jump Rope requires the full displayed cost for a positive multiplier. If the balance is too low, the program cancels before starting. In a recorded round with 11 of the required 15 points, the reward multiplier was zero and no energy was deducted. Other modes retain their own checks for the shortage message, balance, cost and budget. The program never replenishes energy.
 
 Cooking and Jump Rope are connected to their isolated gameplay modules. Turn off entry-only mode and enter the round count for gameplay tests. A blank resource budget adds no session spending limit; a budget of0 permits only an observed zero-cost start. Both minigames support an explicit multiplier of0. A game skipped before starting because of its resource budget no longer passes the GUI task; its journal retains the actual cost, balance and budget. Leave the optional Jump Rope stop score blank to use the module's normal ending condition.
 
