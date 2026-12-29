@@ -75,3 +75,17 @@ def test_lost_during_hold_releases_before_recovery(monkeypatch):
     with pytest.raises(NavigationError):
         nav._check_game()
     assert order == ['release', 'resume']
+
+
+@pytest.mark.parametrize('kind', ['working', 'completed', 'assignment', 'unknown', 'summary'])
+def test_startup_leaves_only_verified_work_board(monkeypatch, kind):
+    from daily.holowork import HoloWorkRunner
+    nav = Navigator.__new__(Navigator)
+    nav.observe = lambda: SimpleNamespace(scene='holowork')
+    monkeypatch.setattr(HoloWorkRunner, 'read', lambda *args: SimpleNamespace(kind=kind))
+    nav.leave_menu = lambda scene, targets: (scene, targets)
+    if kind in {'working', 'completed'}:
+        assert nav.wait_for({'home'}, startup=True) == ('holowork', {'home'})
+    else:
+        with pytest.raises(NavigationError):
+            nav.wait_for({'home'}, startup=True)
