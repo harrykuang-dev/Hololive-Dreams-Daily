@@ -186,13 +186,13 @@ class FrameRecording:
             raise RecordingError(f'錄影中斷：{self._error}') from self._error
 
 
-def video_enabled(root: Path) -> bool:
-    settings = root / 'config' / 'recording.json'
-    config = json.loads(settings.read_text(encoding='utf-8')) if settings.exists() else {}
-    enabled = config.get('video', True)
-    if type(enabled) is not bool:
-        raise RecordingError('video 錄影設定必須為布林值')
-    return enabled
+def video_enabled(context) -> bool:
+    node = context.get_node_data('DailyVideo')
+    if not isinstance(node, dict):
+        return False
+    action = node.get('action', {})
+    return (action.get('type') == 'Custom'
+            and action.get('param', {}).get('custom_action_param', {}).get('video') is True)
 
 
 def recording_directory(root: Path, data: Path) -> Path:
@@ -200,6 +200,8 @@ def recording_directory(root: Path, data: Path) -> Path:
     if not settings.exists():
         return data / 'recordings'
     config = json.loads(settings.read_text(encoding='utf-8'))
+    if 'directory' not in config:
+        return data / 'recordings'
     path = config.get('directory')
     if not isinstance(path, str) or not Path(path).is_absolute():
         raise RecordingError('錄影目錄必須為絕對路徑')

@@ -44,7 +44,8 @@ def generate():
                         'win32': {'class_regex': '^UnityWndClass$',
                                   'window_regex': '^hololive-Dreams$', 'screencap': 'Foreground',
                                   'mouse': 'Seize', 'keyboard': 'Seize'}}],
-        'resource': [{'name': 'TraditionalChinese', 'label': '$resource', 'path': ['./resource']}],
+        'resource': [{'name': 'TraditionalChinese', 'label': '$resource', 'path': ['./resource'],
+                      'option': ['record_video']}],
         'agent': {'child_exec': './runtime/python/python.exe',
                   'child_args': ['-I', '-B', '-X', 'utf8', './agent/main.py']},
         'task': [], 'option': {},
@@ -59,6 +60,15 @@ def generate():
     }
     pipeline = {'DailyOCR': {'recognition': 'OCR', 'expected': ['.*'],
                               'action': 'DoNothing', 'threshold': 0.75}}
+    pipeline['DailyVideo'] = {'recognition': 'DirectHit', 'action': 'Custom',
+                              'custom_action': 'RunDailyTask', 'custom_action_param': {'video': False}}
+    interface['option']['record_video'] = {
+        'type': 'switch', 'label': '$record_video', 'default_case': 'No',
+        'cases': [{'name': name, 'label': '$' + name.lower(),
+                   'pipeline_override': {'DailyVideo': {'custom_action_param': {'video': enabled}}}}
+                  for name, enabled in [('No', False), ('Yes', True)]]}
+    translations['zh_tw']['record_video'] = '錄製遊戲畫面（本次啟動）'
+    translations['en_us']['record_video'] = 'Record gameplay (this session)'
     for task in TASKS:
         entry = 'Daily_' + task
         pipeline[entry] = {'recognition': 'DirectHit', 'action': 'Custom',

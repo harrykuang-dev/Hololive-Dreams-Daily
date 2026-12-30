@@ -97,8 +97,9 @@ def wait_for_game_foreground(hwnd, stopping):
 
 
 class RunDailyTask(CustomAction):
-    def __init__(self):
+    def __init__(self, *, record=None):
         super().__init__()
+        self.record = record
         self.session = None
         self._lock = threading.Lock()
 
@@ -130,7 +131,8 @@ class RunDailyTask(CustomAction):
             data = Path(os.environ.get('PI_USER_DATA_DIR', ROOT / 'userdata')) / 'daily'
             journal = Journal(data / 'results')
             label = f'{self.session}-{config.task}'
-            if video_enabled(ROOT):
+            enabled = video_enabled(context) if self.record is None else self.record
+            if enabled:
                 recording = GameRecording(context.tasker.controller, recording_directory(ROOT, data), label)
             else:
                 recording = GameAudit(context.tasker.controller, data / 'audit', label)

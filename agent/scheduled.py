@@ -73,7 +73,7 @@ def game_window(find, launch, clock=time.monotonic, sleep=time.sleep):
     raise TimeoutError('Steam game window')
 
 
-def run(tasks, *, park_role=None, live_leader=None, work_round=None):
+def run(tasks, *, park_role=None, live_leader=None, work_round=None, record=False):
     from maa.controller import Win32Controller
     from maa.define import MaaWin32InputMethodEnum as Input, MaaWin32ScreencapMethodEnum as Capture
     from maa.resource import Resource
@@ -86,7 +86,7 @@ def run(tasks, *, park_role=None, live_leader=None, work_round=None):
     resource = Resource()
     if not resource.post_bundle(str(ROOT / 'resource')).wait().succeeded:
         raise RuntimeError('Resource')
-    action = RunDailyTask()
+    action = RunDailyTask(record=record)
     action.require_home = True
     action.work_round = work_round
     action.park_role = park_role
@@ -127,6 +127,7 @@ def main():
     import msvcrt
     parser = argparse.ArgumentParser()
     parser.add_argument('--at', type=datetime.fromisoformat)
+    parser.add_argument('--record', action='store_true', help='Record game video for this run only')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--selected', action='store_true')
     mode.add_argument('--park-role')
@@ -152,7 +153,7 @@ def main():
         if args.work_round:
             work_round_key(args.at, datetime.now().astimezone())
             tasks.extend([('holowork', {}), ('connect', {})])
-            return run(tasks, work_round=args.at)
+            return run(tasks, work_round=args.at, record=args.record)
         if args.afternoon_work:
             if holowork_slot(datetime.now().astimezone()) != 'holowork_afternoon':
                 raise ValueError('Afternoon work starts at 16:00 UTC+8')
@@ -161,7 +162,7 @@ def main():
             claim_slot(data, args.at, datetime.now())
         run(tasks, park_role=':catalog' if args.park_catalog else (
             ':check:' + args.check_park_ui if args.check_park_ui else args.park_role),
-            live_leader=args.live_leader)
+            live_leader=args.live_leader, record=args.record)
 
 
 if __name__ == '__main__':

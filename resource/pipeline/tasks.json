@@ -7,6 +7,14 @@
     "action": "DoNothing",
     "threshold": 0.75
   },
+  "DailyVideo": {
+    "recognition": "DirectHit",
+    "action": "Custom",
+    "custom_action": "RunDailyTask",
+    "custom_action_param": {
+      "video": false
+    }
+  },
   "Daily_connect": {
     "recognition": "DirectHit",
     "action": "Custom",

@@ -48,7 +48,8 @@ def recorded_action(monkeypatch, tmp_path):
     monkeypatch.setattr(actions, 'recording_directory', lambda *args: tmp_path)
     action = actions.RunDailyTask()
     return SimpleNamespace(action=action, events=events, recording=Recording,
-                           context=SimpleNamespace(tasker=SimpleNamespace(controller=object(), stopping=False)),
+                           context=SimpleNamespace(get_node_data=lambda _: {'action': {'type': 'Custom',
+                               'param': {'custom_action_param': {'video': True}}}}, tasker=SimpleNamespace(controller=object(), stopping=False)),
                            args=SimpleNamespace(node_name='Daily_connect'),
                            result=lambda: json.loads(next((tmp_path / 'daily/results').glob('*.json')).read_text(encoding='utf-8')))
 
@@ -140,6 +141,7 @@ def test_release_and_recording_finish_follow_task_result(recorded_action, monkey
 def test_video_disabled_retains_local_audit_and_daily_reservations(recorded_action, monkeypatch, tmp_path):
     test = recorded_action
     (tmp_path / 'config').mkdir()
+    test.action.record = False
     shared = tmp_path / 'attempts'
     (tmp_path / 'config/recording.json').write_text(
         json.dumps({'video': False, 'attempt_directory': str(shared)}), encoding='utf-8')

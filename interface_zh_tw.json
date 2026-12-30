@@ -3,6 +3,7 @@
   "description": "以遊戲內建 Auto 完成 Live，並整合五個小遊戲與日常流程。",
   "controller": "Steam 客戶端（前景）",
   "resource": "繁體中文",
+  "record_video": "錄製遊戲畫面（本次啟動）",
   "task_connect": "連接遊戲",
   "task_daily_routine": "一鍵日常",
   "daily_routine_strategy": "比大小策略",
