@@ -389,3 +389,43 @@ def test_high_low_worker_settles_unknown_flip_cashout(strategy, opening, amount,
     result = play(bot, strategy, cancelled=lambda: False, publish=lambda *a, **kw: None, verify_window=lambda: None)
     assert result == {'credited': amount, 'wins': 1, 'reason': reason}
     assert clicks == [(960, 820, 0, 0), (1674, 484, 0, 0), (810, 740, 0, 0)]
+
+
+@pytest.mark.parametrize('reason', ['phases', 'time_budget'])
+def test_partial_strategy_keeps_cap_open(tmp_path, reason):
+    ledger = DailyAttempts(tmp_path)
+    attempt = ledger.reserve('high_low')
+    attempt.finish_session(evidence='table.png', reason=reason)
+    assert attempt.record['stop_reason'] == reason
+    assert 'high_low' not in ledger.completed_tasks()
+    assert 'high_low' not in ledger.attempted_tasks()
+    ledger.reserve('high_low').finish(evidence='cap.png')
+    assert 'high_low' in ledger.completed_tasks()
+
+
+def test_cap_takes_priority_over_phase_completion():
+    def play_round(*, mode, notify):
+        notify('stats', {'coins': 19800})
+        notify('stats', {'coins': 20200})
+        notify('credit', {'amount': 400})
+    bot = SimpleNamespace(safe_click=lambda *args: True, load_daily_stage=lambda: 3,
+                          auto_play_loop=play_round)
+    assert play(bot, 'aggressive', cancelled=lambda: False, publish=lambda *a, **k: None,
+                verify_window=lambda: None)['reason'] == 'cap'
+
+
+def test_limit_requires_actual_screen_even_after_counter_reaches_cap(monkeypatch):
+    frames = iter(['ordinary', 'loading', 'result', 'result', 'ordinary'])
+    saved = []
+    nav = SimpleNamespace(observe=lambda: next(frames), inputs=SimpleNamespace(pause=lambda _: None),
+                          save=lambda *args: saved.append(args))
+    runner = HighLowRunner(nav, None, None)
+    runner.finished_button = lambda frame: frame == 'result'
+    assert runner.verify_limit('single') == ('ordinary', 'single')
+    assert runner.verify_limit('cap') == ('result', 'cap')
+    assert runner.verify_limit('phases') == ('result', 'cap')
+    ticks = iter([0, 9])
+    monkeypatch.setattr('daily.high_low.time.monotonic', lambda: next(ticks))
+    with pytest.raises(NavigationError):
+        runner.verify_limit('cap')
+    assert saved == [('ordinary', 'high-low-limit-unconfirmed')]

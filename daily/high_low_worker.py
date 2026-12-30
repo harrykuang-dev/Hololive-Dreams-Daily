@@ -110,7 +110,7 @@ def play(bot, strategy, *, cancelled, publish, verify_window):
         raise click_error
     if cancelled():
         raise InterruptedError('High & Low cancelled')
-    if mode == 'phased' and bot.load_daily_stage() == 3:
+    if reason is None and mode == 'phased' and bot.load_daily_stage() == 3:
         reason = 'phases'
     if reason is None:
         raise RuntimeError('High & Low ended without a verified strategy result or game limit')

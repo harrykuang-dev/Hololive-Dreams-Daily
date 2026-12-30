@@ -67,6 +67,19 @@ class HighLowRunner:
         ends = self.nav.text(observation, '^結束$', (930, 610, 300, 75))
         return ends[0].box if len(ends) == 1 else None
 
+    def verify_limit(self, reason):
+        deadline = time.monotonic() + 8
+        while True:
+            final = self.nav.observe()
+            if self.finished_button(final):
+                return final, 'cap'
+            if reason != 'cap':
+                return final, reason
+            if time.monotonic() >= deadline:
+                self.nav.save(final, 'high-low-limit-unconfirmed')
+                raise NavigationError('比大小帳目達標但未確認遊戲上限，已保留現場，停止投注')
+            self.nav.inputs.pause(.2)
+
     def leave_table(self):
         deadline = time.monotonic()+30
         finished_closed = table_closed = False
@@ -153,20 +166,24 @@ class HighLowRunner:
                     or (reason == 'phases' and config.strategy != 'aggressive')
                     or (reason == 'single' and (config.strategy != 'single' or wins > 1))):
                 raise NavigationError('比大小未回報有效的結算或上限證據')
-            evidence = self.nav.save(self.nav.observe(), 'high-low-stopped')
+            final, reason = self.verify_limit(reason)
+            evidence = self.nav.save(final, 'high-low-stopped')
+            if reason == 'cap':
+                attempt.finish(evidence=evidence)
             if reason == 'single':
                 message = f'比大小已完成一局，入帳 {credited} 枚硬幣'
             else:
-                attempt.finish(evidence=evidence)
                 message = f'比大小已確認 {wins} 次入帳，共 {credited} 枚硬幣'
                 if reason == 'time_budget':
                     message += '，連續 27 分鐘未入帳，已停止新投注'
+            message += '，已達今日上限' if reason == 'cap' else '，尚未確認今日上限'
             completed = 1 if reason == 'single' else wins
             self.progress(TaskResult(TaskStatus.RUNNING, message, completed, evidence))
             self.leave_table()
-            if reason == 'single':
-                attempt.finish_hand(evidence=evidence)
-            return TaskResult(TaskStatus.COMPLETE, message, completed, evidence)
+            if reason != 'cap':
+                attempt.finish_session(evidence=evidence, reason=reason)
+            status = TaskStatus.SKIPPED if reason == 'time_budget' else TaskStatus.COMPLETE
+            return TaskResult(status, message, completed, evidence)
         except Exception as error:
             if attempt is not None and attempt.record['state'] == 'pending':
                 attempt.finish(error=error)

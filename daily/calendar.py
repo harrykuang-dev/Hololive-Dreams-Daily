@@ -49,10 +49,16 @@ class DailyAttempt:
         self.replace(updated)
 
     def finish_hand(self, *, evidence):
-        if self.record['task'] != 'high_low' or self.record['state'] != 'pending':
+        self.finish_session(evidence=evidence, reason='single')
+
+    def finish_session(self, *, evidence, reason):
+        if (self.record['task'] != 'high_low' or self.record['state'] != 'pending'
+                or reason not in {'single', 'phases', 'time_budget'}):
             raise ValueError('Invalid High & Low reservation')
-        key = 'high_low_hand_' + uuid.uuid4().hex
+        prefix = 'hand' if reason == 'single' else 'session'
+        key = f'high_low_{prefix}_' + uuid.uuid4().hex
         self.replace({**self.record, 'task': key, 'state': 'complete', 'evidence': evidence,
+                      'stop_reason': reason,
                       'finished_at': datetime.now(timezone.utc).isoformat(), 'error': None})
         self.path = self.path.rename(self.path.with_name(key + '.json'))
 
