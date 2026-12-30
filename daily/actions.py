@@ -382,7 +382,10 @@ class RunDailyTask(CustomAction):
             same_day()
             navigator.inputs.check()
             verified = set(ledger.completed_tasks()) if keys else set()
-            if keys and verified.issuperset(keys):
+            work_done = task == 'holowork' and any(
+                key.startswith('holowork_round_') and key.removeprefix('holowork_round_').isdigit()
+                for key in verified)
+            if work_done or (keys and verified.issuperset(keys)):
                 completed += 1
                 outcomes.append(f'{label}：今日已完成')
                 continue

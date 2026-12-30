@@ -142,3 +142,32 @@ def test_lost_guard_during_audit_prevents_new_input_but_allows_owned_release(act
     assert not inputs.held
     if action == 'click':
         assert controller.events[-1] == ('up', 0xA5)
+
+
+@pytest.mark.parametrize('phase', ['before', 'after', 'committing', 'changed'])
+def test_cursor_focus_interruption_never_replays_posted_click(phase):
+    from daily.inputs import CursorInterrupted
+    controller = Controller()
+    calls = []
+    armed = [True]
+    def guard():
+        events = controller.events
+        if (armed[0] and events and events[-1][0] == ('click' if phase == 'after' else 'move')
+                and (phase != 'committing' or calls)):
+            armed[0] = False
+            inputs.release_all()
+            raise CursorInterrupted()
+    inputs = Inputs(controller, guard=guard)
+    def validate(x, y):
+        if phase == 'changed' and not armed[0]:
+            raise InputFailure('changed')
+    inputs.validate = validate
+    if phase in ('changed', 'committing'):
+        with pytest.raises(InputFailure):
+            inputs.click(10, 20, before_post=lambda: calls.append(True))
+        assert not any(e[0] == 'click' for e in controller.events)
+    else:
+        inputs.click(10, 20, before_post=lambda: calls.append(True))
+        assert controller.events.count(('click', 10, 20)) == 1
+    assert len(calls) == (0 if phase == 'changed' else 1)
+    assert not inputs.held

@@ -14,6 +14,10 @@ class InputFailure(RuntimeError):
     pass
 
 
+class CursorInterrupted(InputFailure):
+    pass
+
+
 class Inputs:
     RIGHT_ALT = 0xA5
 
@@ -75,15 +79,30 @@ class Inputs:
             self.release_all()
 
     def click(self, x: int, y: int, *, before_post=None):
-        self.check()
-        with self.cursor():
+        for attempt in range(2):
             self.check()
-            self.validate(x, y)
-            self.trace('click', x=x, y=y)
-            self.check()
-            if before_post is not None:
-                before_post()
-            self.wait(self.controller.post_click(x, y))
+            committing = acknowledged = False
+            try:
+                with self.cursor():
+                    self.check()
+                    self.validate(x, y)
+                    self.trace('click', x=x, y=y)
+                    self.check()
+                    committing = True
+                    if before_post is not None:
+                        before_post()
+                    self.check()
+                    self.wait(self.controller.post_click(x, y))
+                    acknowledged = True
+                return
+            except CursorInterrupted:
+                if acknowledged:
+                    self.trace('focus_restored_after_click', x=x, y=y)
+                    return
+                if committing or attempt:
+                    raise
+                self.trace('cursor_interrupted_before_click', x=x, y=y)
+                self.validate(x, y)
 
     def swipe(self, x, start, end, duration=650):
         with self.cursor():

@@ -147,3 +147,14 @@ def test_combined_park_task(tmp_path, monkeypatch, done, entry, expected):
     assert result.status == (TaskStatus.ENTRY_VERIFIED if entry else TaskStatus.COMPLETE)
     assert result.completed_rounds == (0 if entry else sum(3 if k == 'park_gifts' else 1 for k in calls))
     assert ledger.attempted_tasks() == (set() if entry else set(gifts + ['lottery']))
+
+
+def test_recorded_work_round_satisfies_routine_without_blocking_next_round(tmp_path):
+    ledger = DailyAttempts(tmp_path)
+    ledger.reserve('holowork_round_100').finish(evidence='dispatch')
+    nav = SimpleNamespace(daily_attempts=ledger, recording=None, inputs=SimpleNamespace(check=lambda: None),
+                          to_home=lambda: None)
+    result = actions.RunDailyTask().run_routine(nav, TaskConfig('daily_routine'), lambda _: None,
+                                                resume_steps=['holowork'])
+    assert result.status == TaskStatus.COMPLETE and result.completed_rounds == 1
+    ledger.reserve('holowork_round_200')

@@ -9,7 +9,7 @@ import time
 
 import cv2
 
-from .inputs import Inputs
+from .inputs import CursorInterrupted, Inputs
 from .vision import Match, Vision, selected_difficulty, template_scores
 from .window_capture import game_in_foreground, game_pid, recover_foreground
 
@@ -88,7 +88,7 @@ class Navigator:
             return
         if self._game_pid is None:
             raise NavigationError('遊戲視窗已離開前景，停止操作')
-        held = bool(self.inputs.held)
+        held = set(self.inputs.held)
         self.inputs.release_all()
         self.recording.mark('foreground_lost')
         self._focus_epoch = recover_foreground(self.recording, self._game_pid,
@@ -96,6 +96,8 @@ class Navigator:
         self._restores += 1
         self._resume_image = self._last_capture
         self.recording.mark('foreground_restored', epoch=self._focus_epoch)
+        if held == {Inputs.RIGHT_ALT} and self._resume_image is not None:
+            raise CursorInterrupted('恢復前景後須重新確認游標位置')
         if held:
             raise NavigationError('失焦時按鍵已釋放，中止未完成的輸入')
 
