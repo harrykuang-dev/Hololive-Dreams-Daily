@@ -127,3 +127,5 @@ The following verification modes run separately from `--selected`. Keep the game
 - `--live-leader "Bijou,Shiori"` switches leaders in solo setup, reopens the selection menu to verify each change and leaves the last selection active. Each leader loads a separate team that may be empty. The program does not fill teams or start a round in this mode.
 
 Use `--afternoon-work` to connect and run only holoWork from 16:00 to 03:59 UTC+8. Collection and dispatch share one attempt per slot, with independent records for the morning and afternoon.
+
+For a recurring check, use `--work-round --at <ISO-8601 timestamp with UTC offset>`. Reuse the same scheduled timestamp on retries. Each round checks for completed work, collects and redeploys available teams, and returns home. Active assignments are preserved.

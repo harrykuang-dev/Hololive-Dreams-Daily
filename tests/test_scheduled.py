@@ -102,3 +102,43 @@ def test_menu_retry_only_on_same_screen(scene, count):
     else:
         assert nav.leave_menu('song_select', {'home'}).scene == 'home'
     assert clicks == [(1223, 55)] * count
+
+
+def test_round_work_preserves_slot_and_blocks_duplicate(tmp_path, monkeypatch):
+    from daily import actions
+    from daily.calendar import DailyAttempts, DailyUnavailable, work_round_key
+    first = datetime.fromisoformat('2026-12-30T05:21:14+08:00')
+    second = first + timedelta(hours=5)
+    now = second + timedelta(minutes=2)
+    ledger = DailyAttempts(tmp_path, clock=lambda: now)
+    ledger.reserve('holowork').finish(evidence='morning')
+    def run(self, *, before_change):
+        before_change()
+        before_change()
+        return SimpleNamespace(evidence='dispatched')
+    monkeypatch.setattr(actions.HoloWorkRunner, 'run', run)
+    nav = SimpleNamespace(daily_attempts=ledger)
+    action = actions.RunDailyTask()
+    action.work_round = first
+    action.run_holowork(nav, lambda _: None)
+    with pytest.raises(DailyUnavailable):
+        action.run_holowork(nav, lambda _: None)
+    action.work_round = second
+    action.run_holowork(nav, lambda _: None)
+    assert set(ledger.completed_tasks()) == {
+        'holowork', work_round_key(first, now), work_round_key(second, now)}
+    for invalid in (first - timedelta(hours=2), now + timedelta(seconds=1)):
+        with pytest.raises(DailyUnavailable):
+            work_round_key(invalid, now)
+
+
+def test_round_work_without_collection_does_not_reserve(tmp_path, monkeypatch):
+    from daily import actions
+    from daily.calendar import DailyAttempts
+    now = datetime.fromisoformat('2026-12-30T15:04:23+08:00')
+    ledger = DailyAttempts(tmp_path, clock=lambda: now)
+    monkeypatch.setattr(actions.HoloWorkRunner, 'run', lambda self, **kw: SimpleNamespace(evidence='working'))
+    action = actions.RunDailyTask()
+    action.work_round = now
+    action.run_holowork(SimpleNamespace(daily_attempts=ledger), lambda _: None)
+    assert not ledger.attempted_tasks()

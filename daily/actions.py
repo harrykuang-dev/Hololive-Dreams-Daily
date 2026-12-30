@@ -25,7 +25,7 @@ from .watchdog_launcher import session_directory
 from .multiplayer import MultiplayerLiveRunner
 from .holowork import HoloWorkRunner
 from .recording import GameAudit, GameRecording, recording_directory, video_enabled
-from .calendar import DailyAttempts, DailyUnavailable, TEST_DELAY, game_day, holowork_slot
+from .calendar import DailyAttempts, DailyUnavailable, TEST_DELAY, game_day, holowork_slot, work_round_key
 from .park import GIFT_PLACES, ParkRunner
 from .fishing import FishingRunner
 from .high_low import HighLowRunner
@@ -252,6 +252,11 @@ class RunDailyTask(CustomAction):
                   'cooking': lambda: navigator.to_minigame_setup('cooking'),
                   'jump_rope': lambda: navigator.to_minigame_setup('jump_rope'),
                   'rewards': navigator.to_daily_missions}
+        if config.task == 'holowork' and getattr(self, 'work_round', None) is not None:
+            ledger = navigator.daily_attempts
+            key = work_round_key(self.work_round, ledger.clock())
+            if key in ledger.attempted_tasks():
+                raise DailyUnavailable('本輪 holoWork 已有操作紀錄，未重複收取或派遣')
         observation = routes[config.task]()
         evidence = navigator.save(observation, config.task + '-entry')
         if config.entry_only:
@@ -283,7 +288,9 @@ class RunDailyTask(CustomAction):
         def reserve():
             nonlocal attempt
             if attempt is None:
-                attempt = ledger.reserve(holowork_slot(ledger.clock()))
+                target = getattr(self, 'work_round', None)
+                key = work_round_key(target, ledger.clock()) if target else holowork_slot(ledger.clock())
+                attempt = ledger.reserve(key)
 
         try:
             result = HoloWorkRunner(navigator, progress).run(before_change=reserve)

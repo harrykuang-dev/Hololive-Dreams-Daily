@@ -30,6 +30,12 @@ def holowork_slot(now: datetime) -> str:
     return 'holowork' if 4 <= now.astimezone(GAME_TIMEZONE).hour < 16 else 'holowork_afternoon'
 
 
+def work_round_key(target: datetime, now: datetime) -> str:
+    if game_day(target) != game_day(now) or target > now:
+        raise DailyUnavailable('holoWork 排程尚未到點或已跨遊戲日')
+    return f'holowork_round_{int(target.timestamp())}'
+
+
 def test_window_start(now: datetime) -> datetime:
     if now.tzinfo is None:
         raise ValueError('Test-window timestamps require a timezone')

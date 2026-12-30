@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from daily.contracts import TaskConfig
-from daily.calendar import game_day, holowork_slot
+from daily.calendar import game_day, holowork_slot, work_round_key
 from daily.settings import defaults, setting_node
 
 
@@ -73,7 +73,7 @@ def game_window(find, launch, clock=time.monotonic, sleep=time.sleep):
     raise TimeoutError('Steam game window')
 
 
-def run(tasks, *, park_role=None, live_leader=None):
+def run(tasks, *, park_role=None, live_leader=None, work_round=None):
     from maa.controller import Win32Controller
     from maa.define import MaaWin32InputMethodEnum as Input, MaaWin32ScreencapMethodEnum as Capture
     from maa.resource import Resource
@@ -88,6 +88,7 @@ def run(tasks, *, park_role=None, live_leader=None):
         raise RuntimeError('Resource')
     action = RunDailyTask()
     action.require_home = True
+    action.work_round = work_round
     action.park_role = park_role
     action.live_leader = live_leader
     if not resource.register_custom_action('RunDailyTask', action):
@@ -133,7 +134,10 @@ def main():
     mode.add_argument('--check-park-ui')
     mode.add_argument('--live-leader')
     mode.add_argument('--afternoon-work', action='store_true')
+    mode.add_argument('--work-round', action='store_true')
     args = parser.parse_args()
+    if args.work_round and (not args.at or args.at.tzinfo is None):
+        parser.error('--work-round requires --at with a time zone')
     os.chdir(ROOT)
     data = ROOT / 'userdata'
     data.mkdir(exist_ok=True)
@@ -145,6 +149,10 @@ def main():
             wait_until(args.at.timestamp())
         print('Starting', datetime.now().isoformat(), flush=True)
         tasks = queue(ROOT, args.selected)
+        if args.work_round:
+            work_round_key(args.at, datetime.now().astimezone())
+            tasks.extend([('holowork', {}), ('connect', {})])
+            return run(tasks, work_round=args.at)
         if args.afternoon_work:
             if holowork_slot(datetime.now().astimezone()) != 'holowork_afternoon':
                 raise ValueError('Afternoon work starts at 16:00 UTC+8')
