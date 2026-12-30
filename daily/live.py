@@ -306,7 +306,8 @@ class SoloLiveRunner:
         deadline = time.monotonic()+15
         stable_since = previous = None
         reward_closed = False
-        achievement_closed = False
+        achievement_clicks = 0
+        achievement_retry_at = 0
         rank_up_closed = False
         while True:
             if observation.scene in {'live_portal', 'song_select', 'solo_setup'}:
@@ -316,7 +317,8 @@ class SoloLiveRunner:
             rank_up = self.nav.live_rank_up_button(observation) if observation.scene == 'live_rank_up' else None
             close = (rank_up if rank_up and not rank_up_closed else
                      reward if reward is not None and not reward_closed else
-                     achievement if achievement is not None and not achievement_closed else None)
+                     achievement if achievement is not None and achievement_clicks < 2
+                     and time.monotonic() >= achievement_retry_at else None)
             if close is not None:
                 x, y, w, h = close
                 self.nav.inputs.click(int(x+w/2), int(y+h/2))
@@ -325,7 +327,8 @@ class SoloLiveRunner:
                 elif reward is not None:
                     reward_closed = True
                 else:
-                    achievement_closed = True
+                    achievement_clicks += 1
+                    achievement_retry_at = time.monotonic() + 1.5
                     reward_closed = False
                 deadline = time.monotonic()+15
                 stable_since = previous = None

@@ -151,3 +151,27 @@ def test_covered_next_requires_arrow_and_both_visible_characters(arrow, visible,
     page, button = MultiplayerLiveRunner(nav, None).result_page(frame)
     assert bool(button) is allowed
     assert page == ('event' if allowed else None)
+
+
+@pytest.mark.parametrize('stuck', [False, True])
+def test_achievement_close_uses_one_fresh_verified_retry(monkeypatch, stuck):
+    runner, result, clicks = result_navigation(monkeypatch)
+    panel = SimpleNamespace(scene='live_achievement', image=result.image)
+    seen = []
+    def observe():
+        if not stuck and len(clicks) >= 2:
+            return result
+        return SimpleNamespace(scene='live_achievement', image=result.image)
+    def close(frame):
+        if frame.scene == 'live_achievement':
+            seen.append(frame)
+            return (1015, 70, 60, 60)
+    runner.nav.observe = observe
+    runner.nav.live_achievement_button = close
+    if stuck:
+        with pytest.raises(NavigationError):
+            runner.wait_next_button(panel)
+    else:
+        assert runner.wait_next_button(panel)[0] is result
+    assert len(seen) > 10 and seen[-1] is not panel
+    assert clicks == [(1045, 100), (1045, 100)]
