@@ -1338,6 +1338,7 @@ class Navigator:
             return self.wait_for({'holowork', 'holowork_get', 'holowork_started'})
         self.open_notifications()
         deadline = time.monotonic()+8
+        empty_since = None
         while True:
             menu = self.observe()
             if menu.scene != 'notifications':
@@ -1347,6 +1348,15 @@ class Navigator:
                 x, y, w, h = buttons[0].box
                 self.inputs.click(int(x+w/2), int(y+h/2))
                 return self.wait_for({'holowork'}, timeout=30)
+            if not buttons and self.text(menu, r'^(沒有通知|No notifications[.!]?)$', (120, 380, 290, 80)):
+                now = time.monotonic()
+                if empty_since is None:
+                    empty_since = now
+                elif now - empty_since >= .6:
+                    self.save(menu, 'holowork-notifications-empty')
+                    raise EntryUnavailable('通知頁已確認沒有通知，保留現有派遣')
+            else:
+                empty_since = None
             if time.monotonic() >= deadline:
                 self.save(menu, 'holowork-notification-not-found')
                 raise EntryUnavailable('通知中沒有可唯一確認的 holoWork 收取入口')

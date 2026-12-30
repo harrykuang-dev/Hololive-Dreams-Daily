@@ -481,6 +481,31 @@ def test_reward_overlay_requires_title_and_close_hint_on_any_background(tmp_path
     assert navigator.observe().scene is None
 
 
+@pytest.mark.parametrize('labels', [('empty', 'empty'), ('empty', 'unknown', 'empty', 'work')])
+def test_holowork_requires_stable_empty_notice_before_early_return(tmp_path, monkeypatch, labels):
+    root = Path(__file__).resolve().parents[1]
+    nav = Navigator(Context([]), root / 'resource', tmp_path)
+    frames = iter([Observation(None, 'home', 0)] +
+                  [Observation(label, 'notifications', i) for i, label in enumerate(labels)])
+    nav.observe = lambda: next(frames)
+    nav.open_notifications = lambda: None
+    nav.text = lambda menu, pattern, roi: ([SimpleNamespace(box=(40, 100, 40, 20))]
+        if menu.image == ('empty' if '沒有通知' in pattern else 'work') else [])
+    nav.save = lambda *args: 'empty.png'
+    nav.wait_for = lambda *args, **kwargs: 'work'
+    clicks = []
+    nav.inputs = SimpleNamespace(click=lambda *args: clicks.append(args), pause=lambda _: None)
+    times = iter([0, .1, .2, .9, 1, 1.7, 1.8])
+    monkeypatch.setattr(navigation.time, 'monotonic', lambda: next(times))
+    if labels[-1] == 'work':
+        assert nav.to_holowork() == 'work'
+        assert clicks == [(60, 110)]
+    else:
+        with pytest.raises(EntryUnavailable, match='沒有通知'):
+            nav.to_holowork()
+        assert not clicks
+
+
 def test_no_completed_work_notification_skips_without_guessing_another_route(tmp_path, monkeypatch):
     root = Path(__file__).resolve().parents[1]
     navigator = Navigator(Context([]), root / 'resource', tmp_path)
