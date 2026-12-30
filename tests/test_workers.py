@@ -123,3 +123,33 @@ for phase,amount in [('settled',400),(PHASE,AMOUNT),('complete',0)]:
     else:
         with pytest.raises(WorkerError, match='未確認新入帳'):
             runner.run(config, timeout=1, on_ready=lambda _: {})
+
+
+def test_worker_stop_key_discards_old_tap_and_accepts_new_or_held_key():
+    from agent.module_worker import stop_probe
+    states = iter([1, 0, 1, 0, 0x8000])
+    pressed = stop_probe(([], 34), lambda vk: next(states))
+    assert not pressed()
+    assert pressed()
+    assert not pressed()
+    assert pressed()
+
+
+def test_worker_stop_key_requires_configured_modifiers():
+    from agent.module_worker import stop_probe
+    keys = {34: 0x8000, 17: 0}
+    pressed = stop_probe(([17], 34), keys.get)
+    assert not pressed()
+    keys[17] = 0x8000
+    assert pressed()
+
+
+def test_worker_reported_hotkey_stop_is_cancelled(tmp_path):
+    from daily.inputs import Cancelled
+    runner = supervisor(tmp_path, '''import sys,json,pathlib
+pathlib.Path(sys.argv[1]).write_text(json.dumps({'job_id':sys.argv[3], 'state':'cancelled'}))
+sys.exit(2)
+''')
+    with pytest.raises(Cancelled):
+        runner.run(TaskConfig('fishing', target=1))
+    assert runner.process is None

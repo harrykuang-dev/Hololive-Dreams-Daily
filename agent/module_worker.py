@@ -18,6 +18,17 @@ from daily.processes import parent_alive, publish_status
 from daily.worker_start import wait_for_start
 
 
+def stop_probe(shortcut, get_state):
+    modifiers, key = shortcut
+    get_state(key)
+
+    def pressed():
+        state = get_state(key)
+        return bool(state & 0x8001) and all(get_state(mod) & 0x8000 for mod in modifiers)
+
+    return pressed
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--config', type=Path, required=True)
@@ -38,10 +49,11 @@ def main():
     pressed = lambda: False
     if (source.resolve().parents[1] / 'holodori/physical_keys.py').is_file():
         from holodori.settings import load_settings
-        from holodori.physical_keys import stop_hotkey_pressed
+        from holodori.physical_keys import parse_stop_hotkey
         import win32api
         stop_key = load_settings()['stop_key']
-        pressed = lambda: stop_hotkey_pressed(stop_key, win32api.GetAsyncKeyState)
+        pressed = stop_probe(parse_stop_hotkey(stop_key), win32api.GetAsyncKeyState)
+    hotkey_stop = threading.Event()
     stopped = threading.Event()
     finished = threading.Event()
     stop_hooks = []
@@ -51,8 +63,18 @@ def main():
                  'utc': datetime.now(timezone.utc).isoformat(), **extra}
         publish_status(args.status, value)
     def monitor():
-        while not finished.wait(.1):
-            if pressed() or args.stop.exists() or not parent_alive(args.parent_pid):
+        next_check = 0
+        while not finished.wait(.01):
+            now = time.monotonic()
+            if pressed():
+                hotkey_stop.set()
+            else:
+                if now < next_check:
+                    continue
+                next_check = now + .1
+                if not args.stop.exists() and parent_alive(args.parent_pid):
+                    continue
+            if not finished.is_set():
                 stopped.set()
                 for hook in tuple(stop_hooks): hook()
                 return
@@ -306,6 +328,9 @@ def main():
                 game.close()
         return 0
     except Exception as error:
+        if hotkey_stop.is_set():
+            publish('cancelled')
+            return 2
         publish('failed', error=f'{type(error).__name__}: {error}')
         raise
     finally:

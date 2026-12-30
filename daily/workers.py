@@ -151,6 +151,8 @@ class WorkerSupervisor:
                 raise WorkerError(f'比大小連續 {timeout:g} 秒未確認新入帳，已保存診斷')
             if timed_out: raise WorkerError('小遊戲執行逾時，已保存診斷')
             record = self.read_status(status_path, job_id)
+            if exit_code == 2 and record and record.get('state') == 'cancelled':
+                raise Cancelled('已停止小遊戲')
             if exit_code != 0 or not record or record.get('state') != 'complete':
                 raise WorkerError((record or {}).get('error', '小遊戲未回報完成證據'))
             completed = record.get('completed')
