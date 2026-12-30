@@ -73,7 +73,7 @@ def game_window(find, launch, clock=time.monotonic, sleep=time.sleep):
     raise TimeoutError('Steam game window')
 
 
-def run(tasks, *, park_role=None, live_leader=None, work_round=None, record=False):
+def run(tasks, *, park_role=None, live_leader=None, work_round=None, record=False, cycle=False):
     from maa.controller import Win32Controller
     from maa.define import MaaWin32InputMethodEnum as Input, MaaWin32ScreencapMethodEnum as Capture
     from maa.resource import Resource
@@ -86,7 +86,12 @@ def run(tasks, *, park_role=None, live_leader=None, work_round=None, record=Fals
     resource = Resource()
     if not resource.post_bundle(str(ROOT / 'resource')).wait().succeeded:
         raise RuntimeError('Resource')
-    action = RunDailyTask(record=record)
+    if cycle:
+        from daily.cycle import CycleAction
+        action = CycleAction(work_round, ROOT / 'userdata')
+        tasks = action.tasks()
+    else:
+        action = RunDailyTask(record=record)
     action.require_home = True
     action.work_round = work_round
     action.park_role = park_role
@@ -136,11 +141,25 @@ def main():
     mode.add_argument('--live-leader')
     mode.add_argument('--afternoon-work', action='store_true')
     mode.add_argument('--work-round', action='store_true')
+    mode.add_argument('--cycle', action='store_true', help='Run a recorded energy cycle at --at')
+    mode.add_argument('--check-cycle', action='store_true')
     args = parser.parse_args()
-    if args.work_round and (not args.at or args.at.tzinfo is None):
-        parser.error('--work-round requires --at with a time zone')
+    if (args.work_round or args.cycle) and (not args.at or args.at.tzinfo is None):
+        parser.error('--work-round/--cycle requires --at with a time zone')
     os.chdir(ROOT)
     data = ROOT / 'userdata'
+    if args.check_cycle:
+        import tempfile
+        from daily.cycle import CycleAction, check_previous
+        check_previous(data)
+        with tempfile.TemporaryDirectory() as folder:
+            action = CycleAction(datetime.now().astimezone(), folder)
+            names = [name for name, _ in action.tasks()]
+            nodes = json.loads((ROOT / 'resource/pipeline/tasks.json').read_bytes())
+            if not action.record or not all('Daily_' + name in nodes for name in names):
+                raise RuntimeError('Invalid cycle')
+            print('Cycle ready', names)
+        return
     data.mkdir(exist_ok=True)
     with (data / 'scheduled.lock').open('a+b') as lock:
         lock.seek(0)
@@ -149,6 +168,13 @@ def main():
             print('Waiting', args.at.isoformat(), flush=True)
             wait_until(args.at.timestamp())
         print('Starting', datetime.now().isoformat(), flush=True)
+        if args.cycle:
+            now = datetime.now().astimezone()
+            work_round_key(args.at, now)
+            from daily.cycle import check_previous
+            check_previous(data)
+            claim_slot(data, args.at, now)
+            return run([], work_round=args.at, record=True, cycle=True)
         tasks = queue(ROOT, args.selected)
         if args.work_round:
             work_round_key(args.at, datetime.now().astimezone())
