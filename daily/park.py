@@ -46,6 +46,21 @@ class ParkView:
     signature: str = ''
 
 
+def gift_nameplate(image):
+    if image is None:
+        return False
+    plate = image[566:603, 550:730]
+    if plate.shape[:2] != (37, 180):
+        return False
+    white = cv2.inRange(plate, (195,) * 3, (255,) * 3)
+    shapes = cv2.connectedComponentsWithStats(white)[2][1:]
+    return (any(55 <= x <= 125 and 7 <= y <= 14 and 4 <= w <= 24
+                and 12 <= h <= 21 and 35 <= area <= 275 for x, y, w, h, area in shapes)
+            and 80 <= cv2.countNonZero(white[8:29, 50:140]) <= 1100
+            and cv2.countNonZero(white[:5, 50:140]) < 25
+            and cv2.countNonZero(white[32:, 50:140]) < 25)
+
+
 class ParkRunner:
     def __init__(self, navigator, progress=lambda result: None):
         self.nav, self.progress = navigator, progress
@@ -74,9 +89,10 @@ class ParkRunner:
             # for this one continuation, never a new initial interaction.
             gift_line = (place in GIFT_PLACES and not speaker and
                          known_gift_line(signature))
-            if (place in GIFT_PLACES and not speaker and
-                    re.sub(r'[\s～~！!]+', '', signature) == '今天也要全力享受肌肉'):
-                return ParkView('farewell', observation, signature=signature)
+            if (place in GIFT_PLACES and not speaker and len(lines) == 1 and len(signature) >= 4
+                    and observation.scene == 'park_dialogue' and gift_nameplate(observation.image)
+                    and self.nav.park_dialogue_footer(observation)):
+                return ParkView('dialogue', observation, signature=signature)
             if lines and (len(speaker) == 1 or gift_line):
                 return ParkView('dialogue', observation, signature=signature)
             return ParkView('unknown', observation)
@@ -268,8 +284,7 @@ class ParkRunner:
             elif view.kind == 'scratch' and not scratch_clicked:
                 self.click(view.button)
                 scratch_clicked = True
-            elif ((view.kind == 'dialogue' and advance_dialogue)
-                  or (view.kind in ('dialogue', 'farewell') and reward_closed)):
+            elif view.kind == 'dialogue' and (advance_dialogue or reward_closed):
                 if view.signature != last_dialogue:
                     last_dialogue, stable_since = view.signature, time.monotonic()
                 elif stable_since is not None and time.monotonic()-stable_since >= .32:

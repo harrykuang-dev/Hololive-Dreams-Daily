@@ -420,3 +420,17 @@ def test_resume_advances_only_after_reward(tmp_path, monkeypatch):
     runner, events = runner_for(tmp_path, monkeypatch, [before]*4 + ['reward'] + [after]*5 + ['park'])
     runner.finish_interaction(GIFT_PLACES[0], advance_dialogue=False)
     assert events == [('click', (635, 635)), ('key', (0x45, .12))]
+
+
+@pytest.mark.parametrize('plate,footer,lottery,kind', [
+    (True, True, False, 'dialogue'), (False, True, False, 'unknown'),
+    (True, False, False, 'unknown'), (True, True, True, 'unknown')])
+def test_gift_nameplate_fallback(plate, footer, lottery, kind):
+    image = np.zeros((720, 1280, 3), np.uint8)
+    if plate:
+        image[576:592, 642:650] = 255
+    nav = SimpleNamespace(park_dialogue_footer=lambda _: footer,
+                          text=lambda _, pattern, roi: [SimpleNamespace(text='好了！今天也要鼓起幹勁好好玩！')]
+                          if roi == (200, 610, 850, 60) else [])
+    observation = SimpleNamespace(image=image, scene='park_dialogue')
+    assert ParkRunner(nav).read(observation, LOTTERY_PLACE if lottery else GIFT_PLACES[2]).kind == kind
