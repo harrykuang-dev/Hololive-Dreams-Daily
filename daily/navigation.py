@@ -408,7 +408,7 @@ class Navigator:
         last_scene = None
         date_acknowledged = False
         file_update_acknowledged = False
-        banner_closed = False
+        closed_banners = []
         bonus_acknowledged = set()
         bonus_clicks = 0
         login_flow = False
@@ -479,14 +479,19 @@ class Navigator:
                     notice_closed = True
                     stable_since = last_scene = unknown_since = None
                     continue
-                if observation.scene is None and not banner_closed:
+                if observation.scene is None:
                     close = self.login_banner_close(observation.image)
                     if close is not None:
-                        self.save(observation, 'login-banner')
-                        self.inputs.click(*close)
-                        banner_closed = True
-                        stable_since = last_scene = unknown_since = None
-                        continue
+                        sample = cv2.resize(observation.image[125:595, 220:1060], (24, 14),
+                                            interpolation=cv2.INTER_AREA)
+                        if len(closed_banners) < 10 and all(
+                                cv2.absdiff(sample, old).mean() > 25 for old in closed_banners):
+                            self.save(observation, 'login-banner')
+                            self.inputs.click(*close)
+                            closed_banners.append(sample)
+                            stable_since = last_scene = unknown_since = None
+                            self.inputs.pause(.65)
+                            continue
                 if observation.scene is not None:
                     unknown_since = None
                 elif login_flow and not update_confirmed and not self._unknown_recovery_used:

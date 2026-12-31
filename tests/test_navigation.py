@@ -854,3 +854,17 @@ def test_login_banner_requires_cross_and_blurred_surroundings():
     assert Navigator.login_banner_close(frame) == (1088, 114)
     frame[:, :200:6] = 255
     assert Navigator.login_banner_close(frame) is None
+
+
+def test_stacked_login_banners_ignore_sparkle_and_do_not_reclick(monkeypatch):
+    nav = Navigator.__new__(Navigator)
+    frames = iter([Observation(np.full((720, 1280, 3), n, np.uint8), None, 0)
+                   for n in (90, 93, 160, 90)] + [Observation(None, 'home', 0)])
+    nav.observe = lambda: next(frames)
+    nav.login_banner_close = lambda image: (1088, 114)
+    nav.save = lambda *args: 'banner.png'
+    clicks = []
+    nav.inputs = SimpleNamespace(click=lambda *xy: clicks.append(xy), pause=lambda _: None)
+    monkeypatch.setattr(navigation.time, 'sleep', lambda _: None)
+    assert nav.wait_for({'home'}, startup=True, timeout=15, stable_for=0).scene == 'home'
+    assert clicks == [(1088, 114), (1088, 114)]
