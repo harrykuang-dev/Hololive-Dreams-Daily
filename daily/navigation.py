@@ -259,6 +259,8 @@ class Navigator:
                     return Observation(frame, 'event_home', captured)
                 if self.expired_conversion_button(observation):
                     return Observation(frame, 'expired_conversion', captured)
+                if self.file_update_button(observation):
+                    return Observation(frame, 'file_update', captured)
                 if self.date_change_button(observation):
                     return Observation(frame, 'date_changed', captured)
                 if self.standard_login_bonus_button(observation):
@@ -404,6 +406,7 @@ class Navigator:
         stable_since = None
         last_scene = None
         date_acknowledged = False
+        file_update_acknowledged = False
         bonus_acknowledged = set()
         bonus_clicks = 0
         login_flow = False
@@ -465,7 +468,7 @@ class Navigator:
                             return observation
                     raise NavigationError('無法從選單返回樂園')
                 if observation.scene not in {None, 'home', 'game_title', 'game_title_ready',
-                                              'game_title_loading', 'game_update', 'notifications',
+                                              'game_title_loading', 'game_update', 'file_update', 'notifications',
                                               'login_bonus_standard', 'login_reward', 'date_changed',
                                               'expired_conversion', 'holowork_get', 'live_achievement'}:
                     raise NavigationError(f'定時登入遇到其他畫面：{observation.scene}')
@@ -486,7 +489,9 @@ class Navigator:
             if observation.scene in {'login_bonus_standard', 'login_reward', 'expired_conversion'}:
                 bonus_key = self.login_page_key(observation)
             if 'home' in scenes:
-                if observation.scene == 'date_changed' and not date_acknowledged:
+                if observation.scene == 'file_update' and not file_update_acknowledged:
+                    recovery = self.file_update_button
+                elif observation.scene == 'date_changed' and not date_acknowledged:
                     recovery = self.date_change_button
                 elif observation.scene == 'login_bonus_standard' and bonus_key not in bonus_acknowledged:
                     recovery = self.standard_login_bonus_button
@@ -540,6 +545,10 @@ class Navigator:
                     game_entered.add(observation.scene)
                     if title_tap:
                         next_tap = time.monotonic() + 2
+                elif observation.scene == 'file_update':
+                    file_update_acknowledged = True
+                    game_entered.clear()
+                    login_flow = False
                 elif observation.scene == 'game_update':
                     update_confirmed = True
                     login_flow = False
@@ -579,6 +588,16 @@ class Navigator:
         headings = self.text(observation, r'^(遊玩方式|活動加成|众活動加成)$', (20, 20, 370, 65))
         words = {getattr(item, 'text', '').strip().removeprefix('众') for item in headings}
         return words == {'遊玩方式', '活動加成'}
+
+    def file_update_button(self, observation):
+        title = r'^有新的[檔档]案更新$'
+        button = r'^前往[標标][題题][畫画]面$'
+        for pattern, roi in ((title, (450, 290, 390, 140)), (button, (980, 600, 260, 105))):
+            hits = [item for item in self.text(observation, pattern, roi)
+                    if re.fullmatch(pattern, item.text.strip())]
+            if len(hits) != 1:
+                return None
+        return tuple(hits[0].box)
 
     def date_change_button(self, observation):
         labels = [item for item in self.text(observation, '^日期已變更$', (450, 290, 390, 140))
@@ -901,7 +920,7 @@ class Navigator:
             observation = self._probe_unknown_home_overlay(observation)
         if observation.scene is None:
             observation, _ = wait_for_frame(self, lambda frame: frame.scene, observation=observation)
-        if observation.scene in {'game_title', 'game_title_ready', 'game_title_loading', 'game_update'}:
+        if observation.scene in {'game_title', 'game_title_ready', 'game_title_loading', 'game_update', 'file_update'}:
             return self.wait_for({'home'})
         if observation.scene in {'date_changed', 'login_bonus_standard', 'login_reward', 'expired_conversion'}:
             return self.wait_for({'home'})

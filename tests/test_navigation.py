@@ -339,7 +339,20 @@ def test_date_recovery_requires_exact_notice_and_unique_ok(labels, button_count,
     assert (navigator.date_change_button(None) is not None) == accepted
 
 
-@pytest.mark.parametrize('scene', ['date_changed', 'login_bonus_standard', 'login_reward', 'expired_conversion', 'holowork_get', 'game_title', 'game_title_ready', 'game_update'])
+@pytest.mark.parametrize('title,buttons,accepted', [
+    ('有新的檔案更新', ['前往標題畫面'], True),
+    ('有新的档案更新', ['前往标题画面'], True),
+    ('有新的檔案更新', ['OK'], False),
+    ('已於其他裝置登入', ['前往標題畫面'], False),
+    ('有新的檔案更新', ['前往標題畫面'] * 2, False)])
+def test_file_update_requires_notice_and_one_return_button(title, buttons, accepted):
+    nav = Navigator.__new__(Navigator)
+    nav.text = lambda obs, pattern, roi: [SimpleNamespace(text=value, box=(1054, 647, 130, 23))
+                                          for value in ([title] if roi[0] == 450 else buttons)]
+    assert bool(nav.file_update_button(None)) == accepted
+
+
+@pytest.mark.parametrize('scene', ['file_update', 'date_changed', 'login_bonus_standard', 'login_reward', 'expired_conversion', 'holowork_get', 'game_title', 'game_title_ready', 'game_update'])
 def test_unchanged_recovery_notice_is_acknowledged_once_then_times_out(monkeypatch, scene):
     navigator = Navigator.__new__(Navigator)
     now, clicks = [0.], []
@@ -350,6 +363,7 @@ def test_unchanged_recovery_notice_is_acknowledged_once_then_times_out(monkeypat
     monkeypatch.setattr(navigation.time, 'sleep', lambda seconds: None)
     navigator.observe = lambda: Observation(None, scene, 0)
     navigator.date_change_button = lambda observation: (1100, 649, 33, 16)
+    navigator.file_update_button = navigator.date_change_button
     navigator.received_reward_button = navigator.date_change_button
     navigator.standard_login_bonus_button = navigator.date_change_button
     navigator.login_reward_button = navigator.date_change_button
