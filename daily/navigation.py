@@ -56,6 +56,11 @@ class Observation:
     captured_at: float
 
 
+def known_gift_line(signature):
+    return re.sub(r'[\s|，,！!。.～~]+', '', signature) in {
+        '這是我的一點小心意收下吧', '來請收下希望這能對你有幫助'}
+
+
 class Navigator:
     def __init__(self, context, resources: Path, evidence: Path, *, recording=None):
         self.context = context
@@ -684,8 +689,10 @@ class Navigator:
     def gift_transfer_dialogue(self, observation):
         lines = self.text(observation, '.+', (200, 610, 850, 60))
         signature = '|'.join(getattr(item, 'text', '').strip() for item in lines)
-        if re.sub(r'[\s|，,！!。.]+', '', signature) != '這是我的一點小心意收下吧':
+        if not known_gift_line(signature):
             return None
+        if observation.scene == 'park_dialogue' and self.park_dialogue_footer(observation):
+            return signature
         keys = [item for item in self.text(observation, '^E$', (975, 665, 40, 45))
                 if getattr(item, 'text', '').strip() == 'E']
         return signature if len(keys) == 1 else None

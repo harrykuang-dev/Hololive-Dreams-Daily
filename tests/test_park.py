@@ -15,6 +15,9 @@ from daily.park import GIFT_PLACES, LOTTERY_PLACE, ParkRunner, ParkView
 @pytest.mark.parametrize('speaker,lines,lottery,kind', [
     ([], ['這是我的一點小心意，收下吧！'], False, 'dialogue'),
     ([], ['這是我的一點小心意，收下吧！'], True, 'unknown'),
+    ([], ['來，請收下！希望這能對你有幫助～'], False, 'dialogue'),
+    ([], ['來，請收下！希望這能對你有幫助～'], True, 'unknown'),
+    ([], ['來，請收下！希望這能'], False, 'unknown'),
     ([], ['其他還未完成的對話'], False, 'unknown'),
     (['一', '其他'], ['這是我的一點小心意，收下吧！'], False, 'unknown'),
     ([], ['這是我的一點小心意，收下吧！']*2, False, 'unknown'),
@@ -400,3 +403,12 @@ def test_missing_gift_marker_wait_is_bounded_without_camera_or_walking(tmp_path,
     with pytest.raises(park.GiftMarkerMissing):
         runner.entry('park_gifts')
     assert events == [('click', (190, 205))]
+
+
+@pytest.mark.parametrize('footer', [True, False])
+def test_noel_handover_recovery_needs_control(footer):
+    line = '來，請收下！希望這能對你有幫助～'
+    nav = SimpleNamespace(park_dialogue_footer=lambda _: footer,
+                          text=lambda _, pattern, roi: [SimpleNamespace(text=line)] if pattern == '.+' else [])
+    result = Navigator.gift_transfer_dialogue(nav, SimpleNamespace(scene='park_dialogue'))
+    assert result == (line if footer else None)

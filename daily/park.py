@@ -10,7 +10,7 @@ import cv2
 
 from .calendar import game_day
 from .contracts import TaskResult, TaskStatus
-from .navigation import EntryUnavailable, NavigationError
+from .navigation import EntryUnavailable, NavigationError, known_gift_line
 
 
 @dataclass(frozen=True)
@@ -73,7 +73,7 @@ class ParkRunner:
             # handover line plus the observed dialogue-next control is enough
             # for this one continuation, never a new initial interaction.
             gift_line = (place in GIFT_PLACES and not speaker and
-                         re.sub(r'[\s|，,！!。.]+', '', signature) == '這是我的一點小心意收下吧')
+                         known_gift_line(signature))
             if lines and (len(speaker) == 1 or gift_line):
                 return ParkView('dialogue', observation, signature=signature)
             return ParkView('unknown', observation)
