@@ -66,6 +66,8 @@ def test_unknown_overlay_recovery_has_a_single_blank_probe(tmp_path, monkeypatch
 
 @pytest.mark.parametrize(('labels', 'matches'), [
     (['已於其他裝置登入，即將返回標題畫面'], True),
+    (['已於其他装置登入，即将返回標题畫面'], True),
+    (['已于其他装置登入，即将返回标题画面'], True),
     (['已於其他裝置登入，', '即將返回標題畫面'], True),
     (['即將返回標題畫面'], False),
     (['已於其他裝置登入'], False),
@@ -76,6 +78,49 @@ def test_session_displaced_requires_the_full_notice(labels, matches):
     navigator.text = lambda *args: [
         SimpleNamespace(text=text, box=(index, 0, 1, 1)) for index, text in enumerate(labels)]
     assert navigator.session_displaced_notice(None) is matches
+
+
+@pytest.mark.parametrize('buttons', [[], ['OK', 'OK'], ['取消']])
+def test_other_device_login_requires_one_ok(buttons):
+    nav = Navigator.__new__(Navigator)
+    nav.session_displaced_notice = lambda frame: True
+    nav.text = lambda *args: [SimpleNamespace(text=value, box=(1101, 647, 35, 21)) for value in buttons]
+    assert nav.displaced_button(None) is None
+
+
+def test_startup_recovers_other_device_notice_and_rechecks_title(monkeypatch):
+    nav = Navigator.__new__(Navigator)
+    states = iter(['session_displaced', 'session_displaced', 'game_title_loading',
+                   'game_title_ready', 'game_title_ready', 'game_title_ready', 'home', 'home'])
+    clock = [0.]
+    clicks = []
+    nav.recording = None
+    nav._screencap = lambda: (None, clock[0])
+    nav.interpret = lambda *args, **kwargs: Observation(None, next(states), clock[0])
+    nav.save = lambda *args: 'notice.png'
+    nav.inputs = SimpleNamespace(click=lambda *args: clicks.append(args), pause=lambda _: None)
+    labels = {390: '已於其他裝置登入，即將返回標題畫面', 980: 'OK',
+              10: 'ver.1.2.3', 1000: 'CRIWARE', 520: 'TAP TO START'}
+    nav.text = lambda obs, expected, roi: [SimpleNamespace(text=labels[roi[0]], box=(1101, 647, 35, 21))]
+    monkeypatch.setattr(navigation.time, 'monotonic', lambda: clock[0])
+    monkeypatch.setattr(navigation.time, 'sleep', lambda _: clock.__setitem__(0, clock[0]+2.1))
+    assert nav.wait_for({'home'}, startup=True, timeout=30).scene == 'home'
+    assert clicks == [(1118, 657), (128, 576), (128, 576)]
+
+
+def test_repeated_displacement_stops_without_repeated_ok(monkeypatch):
+    nav = Navigator.__new__(Navigator)
+    clock, clicks = [0.], []
+    def observe():
+        raise navigation.SessionDisplaced('notice.png', Observation(None, 'session_displaced', 0))
+    nav.observe = observe
+    nav.displaced_button = lambda frame: (1101, 647, 35, 21)
+    nav.inputs = SimpleNamespace(click=lambda *args: clicks.append(args),
+                                 pause=lambda _: clock.__setitem__(0, clock[0]+1))
+    monkeypatch.setattr(navigation.time, 'monotonic', lambda: clock[0])
+    with pytest.raises(navigation.SessionDisplaced):
+        nav.wait_for({'home'}, startup=True, timeout=150)
+    assert clicks == [(1118, 657)]
 
 
 def test_displaced_session_preserves_screen_and_raises_before_navigation():

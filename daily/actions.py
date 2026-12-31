@@ -239,7 +239,10 @@ class RunDailyTask(CustomAction):
             elif getattr(self, 'require_home', False):
                 observation = navigator.wait_for({'home'}, timeout=150, startup=True)
             else:
-                observation, _ = wait_for_frame(navigator, lambda frame: frame.scene)
+                try:
+                    observation, _ = wait_for_frame(navigator, lambda frame: frame.scene)
+                except SessionDisplaced:
+                    observation = navigator.wait_for({'home'}, timeout=150, startup=True)
             evidence = navigator.save(observation, 'connected')
             return TaskResult(TaskStatus.COMPLETE, f'已確認畫面：{observation.scene}', evidence=evidence)
         if config.task == 'puka_puka':

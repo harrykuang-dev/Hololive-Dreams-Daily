@@ -42,7 +42,8 @@ class EntryUnavailable(NavigationError):
 
 
 class SessionDisplaced(RuntimeError):
-    def __init__(self, evidence: str):
+    def __init__(self, evidence: str, observation=None):
+        self.observation = observation
         super().__init__('遊戲帳號已在其他裝置登入，本輪已停止')
         self.evidence = evidence
 
@@ -169,7 +170,7 @@ class Navigator:
         if self.recording:
             self.recording.mark('observation', scene=observation.scene)
         if observation.scene == 'session_displaced':
-            raise SessionDisplaced(self.save(observation, 'session-displaced'))
+            raise SessionDisplaced(self.save(observation, 'session-displaced'), observation)
         if observation.scene is not None:
             self._last_known_scene = observation.scene
         return observation
@@ -295,10 +296,19 @@ class Navigator:
         return Observation(frame, scene, captured)
 
     def session_displaced_notice(self, observation):
-        expected = r'^已[於于]其他裝置登入[，,]?即將返回標題畫面[。]?$'
+        expected = r'^已[於于]其他[裝装]置登入[，,]?即[將将]返回[標标][題题][畫画]面[。]?$'
         labels = self.text(observation, '.+', (390, 333, 500, 58))
         line = ''.join(item.text for item in sorted(labels, key=lambda item: item.box[0]))
         return bool(re.fullmatch(expected, re.sub(r'\s+', '', line)))
+
+    def displaced_button(self, observation):
+        if not self.session_displaced_notice(observation):
+            return None
+        for roi in ((980, 605, 255, 105), (1070, 630, 105, 55)):
+            buttons = self.text(observation, '^OK$', roi)
+            if buttons:
+                return tuple(buttons[0].box) if len(buttons) == 1 and buttons[0].text.strip() == 'OK' else None
+        return None
 
     def song_select_controls(self, observation):
         # The selected difficulty and the rating can change the old template.
@@ -403,8 +413,35 @@ class Navigator:
         update_confirmed = False
         notice_closed = False
         unknown_since = None
+        displaced_at = None
+        notice_reads = 0
+        title_taps = 0
+        next_tap = 0
         while True:
-            observation = self.observe()
+            try:
+                observation = self.observe()
+            except SessionDisplaced as error:
+                if not startup or 'home' not in scenes or error.observation is None:
+                    raise
+                if displaced_at is not None:
+                    if time.monotonic() - displaced_at >= 8:
+                        raise
+                    self.inputs.pause(.3)
+                    continue
+                button = self.displaced_button(error.observation)
+                if button is None:
+                    notice_reads += 1
+                    if notice_reads >= 3:
+                        raise
+                    self.inputs.pause(.25)
+                    continue
+                x, y, w, h = button
+                self.inputs.click(int(x + w/2), int(y + h/2))
+                displaced_at = time.monotonic()
+                login_flow = True
+                game_entered.clear()
+                stable_since = last_scene = unknown_since = None
+                continue
             if startup and 'home' in scenes:
                 if observation.scene == 'holowork':
                     from .holowork import HoloWorkRunner
@@ -443,7 +480,7 @@ class Navigator:
                     if unknown_since is None:
                         unknown_since = time.monotonic()
                     elif time.monotonic() - unknown_since >= 4 and not self.login_continuation_button(observation):
-                        observation = self._probe_unknown_home_overlay(observation)
+                        observation = self._probe_unknown_home_overlay(observation, login=True)
             recovery = None
             bonus_key = None
             if observation.scene in {'login_bonus_standard', 'login_reward', 'expired_conversion'}:
@@ -471,7 +508,9 @@ class Navigator:
                     recovery = self.live_achievement_button
                 elif observation.scene == 'game_title' and observation.scene not in game_entered:
                     recovery = self.game_title_button
-                elif observation.scene == 'game_title_ready' and observation.scene not in game_entered:
+                elif observation.scene == 'game_title_ready' and (
+                        observation.scene not in game_entered
+                        or startup and title_taps < 8 and time.monotonic() >= next_tap):
                     recovery = self.game_title_ready_button
                 elif observation.scene == 'game_update' and not update_confirmed:
                     recovery = self.game_update_button
@@ -497,6 +536,9 @@ class Navigator:
                     reward_closed = False
                 elif observation.scene in {'game_title', 'game_title_ready'}:
                     game_entered.add(observation.scene)
+                    if startup and observation.scene == 'game_title_ready':
+                        title_taps += 1
+                        next_tap = time.monotonic() + 2
                 elif observation.scene == 'game_update':
                     update_confirmed = True
                     game_entered.discard('game_title')
@@ -778,7 +820,7 @@ class Navigator:
             return self.wait_for({'gifts'}, timeout=10)
         return self.wait_for({destination} if isinstance(destination, str) else destination)
 
-    def _probe_unknown_home_overlay(self, observation):
+    def _probe_unknown_home_overlay(self, observation, *, login=False):
         """One blank-area click, only while recovering the park or login."""
         if (self._unknown_recovery_used or observation.scene is not None
                 or self._last_known_scene not in {None, 'home', 'game_title', 'game_title_ready',
@@ -790,7 +832,7 @@ class Navigator:
         if self.text(observation, r'^(目前分數|下一關卡|退出|要繼續遊玩嗎\s*[？?]?)$', (370, 60, 550, 430)):
             return observation
         gray = cv2.cvtColor(observation.image, cv2.COLOR_BGR2GRAY)
-        x, y = 640, 697
+        x, y = (128, 576) if login else (640, 697)
         patch = gray[y-15:y+16, x-40:x+41]
         # Don't click on a dark/blank capture, text, or the edge of a control.
         if (cv2.meanStdDev(gray)[1].item() < 10 or cv2.meanStdDev(patch)[1].item() > 18
