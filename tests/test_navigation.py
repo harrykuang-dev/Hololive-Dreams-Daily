@@ -839,3 +839,18 @@ def test_startup_returns_from_known_menus(route):
     nav.observe = lambda: Observation(None, state[0], 0)
     assert nav.wait_for({'home'}, startup=True, timeout=3).scene == 'home'
     assert clicks == [(1223, 55)] * (len(route) - 1)
+
+
+def test_login_banner_requires_cross_and_blurred_surroundings():
+    import cv2
+    frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+    frame[125:595, 220:1060:6] = 255
+    icon = frame[83:146, 1057:1120]
+    cv2.circle(icon, (31, 31), 31, (255, 255, 255), -1)
+    cv2.circle(icon, (31, 31), 27, (255, 180, 50), 4)
+    assert Navigator.login_banner_close(frame) is None
+    for y in (22, 40):
+        cv2.line(icon, (22, y), (40, 62-y), (255, 180, 50), 7)
+    assert Navigator.login_banner_close(frame) == (1088, 114)
+    frame[:, :200:6] = 255
+    assert Navigator.login_banner_close(frame) is None

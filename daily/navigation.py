@@ -8,6 +8,7 @@ import re
 import time
 
 import cv2
+import numpy as np
 
 from .inputs import CursorInterrupted, Inputs
 from .vision import Match, Vision, selected_difficulty, template_scores
@@ -407,6 +408,7 @@ class Navigator:
         last_scene = None
         date_acknowledged = False
         file_update_acknowledged = False
+        banner_closed = False
         bonus_acknowledged = set()
         bonus_clicks = 0
         login_flow = False
@@ -477,6 +479,14 @@ class Navigator:
                     notice_closed = True
                     stable_since = last_scene = unknown_since = None
                     continue
+                if observation.scene is None and not banner_closed:
+                    close = self.login_banner_close(observation.image)
+                    if close is not None:
+                        self.save(observation, 'login-banner')
+                        self.inputs.click(*close)
+                        banner_closed = True
+                        stable_since = last_scene = unknown_since = None
+                        continue
                 if observation.scene is not None:
                     unknown_since = None
                 elif login_flow and not update_confirmed and not self._unknown_recovery_used:
@@ -588,6 +598,29 @@ class Navigator:
         headings = self.text(observation, r'^(遊玩方式|活動加成|众活動加成)$', (20, 20, 370, 65))
         words = {getattr(item, 'text', '').strip().removeprefix('众') for item in headings}
         return words == {'遊玩方式', '活動加成'}
+
+    @staticmethod
+    def login_banner_close(image):
+        if image is None or image.shape[:2] != (720, 1280):
+            return None
+        icon = cv2.cvtColor(image[68:160, 1042:1134], cv2.COLOR_BGR2HSV)[:, :, 1]
+        template = np.zeros((63, 63), np.uint8)
+        cv2.circle(template, (31, 31), 27, 255, 4)
+        for y in (22, 40):
+            cv2.line(template, (22, y), (40, 62-y), 255, 7)
+        _, score, _, (x, y) = cv2.minMaxLoc(cv2.matchTemplate(icon, template, cv2.TM_CCOEFF_NORMED))
+        if score < .70:
+            return None
+        center = icon[y+12:y+51, x+12:x+51]
+        if cv2.matchTemplate(center, template[12:51, 12:51], cv2.TM_CCOEFF_NORMED)[0, 0] < .72:
+            return None
+        edges = cv2.Canny(cv2.cvtColor(image, cv2.COLOR_BGR2GRAY), 50, 130)
+        if np.mean(edges[125:595, 220:1060] > 0) < .035:
+            return None
+        if any(np.mean(region > 0) > .012 for region in
+               (edges[125:595, :200], edges[605:695, 220:1060], edges[170:595, 1070:])):
+            return None
+        return x + 1073, y + 99
 
     def file_update_button(self, observation):
         title = r'^有新的[檔档]案更新$'
