@@ -409,6 +409,7 @@ class Navigator:
         date_acknowledged = False
         file_update_acknowledged = False
         closed_banners = []
+        closed_songs = []
         bonus_acknowledged = set()
         bonus_clicks = 0
         login_flow = False
@@ -479,7 +480,19 @@ class Navigator:
                     notice_closed = True
                     stable_since = last_scene = unknown_since = None
                     continue
-                if observation.scene is None:
+                if observation.scene is None and observation.image is not None:
+                    song = self.login_song_close(observation)
+                    if song is not None:
+                        cover = cv2.resize(observation.image[82:550, 82:550], (20, 20),
+                                           interpolation=cv2.INTER_AREA)
+                        if len(closed_songs) < 12 and all(
+                                cv2.absdiff(cover, old).mean() > 20 for old in closed_songs):
+                            self.save(observation, 'login-song')
+                            self.inputs.click(*song)
+                            closed_songs.append(cover)
+                            stable_since = last_scene = unknown_since = None
+                            self.inputs.pause(.65)
+                            continue
                     close = self.login_banner_close(observation.image)
                     if close is not None:
                         sample = cv2.resize(observation.image[125:595, 220:1060], (24, 14),
@@ -603,6 +616,17 @@ class Navigator:
         headings = self.text(observation, r'^(遊玩方式|活動加成|众活動加成)$', (20, 20, 370, 65))
         words = {getattr(item, 'text', '').strip().removeprefix('众') for item in headings}
         return words == {'遊玩方式', '活動加成'}
+
+    def login_song_close(self, observation):
+        footer = self.text(observation, '^點擊關閉$', (555, 628, 165, 80))
+        if len(footer) != 1 or footer[0].text.strip() != '點擊關閉':
+            return None
+        labels = self.text(observation, '^(EASY|NORMAL|HARD|EXPERT)$', (640, 460, 620, 90))
+        if [hit.text.strip() for hit in sorted(labels, key=lambda hit: hit.box[0])] != [
+                'EASY', 'NORMAL', 'HARD', 'EXPERT']:
+            return None
+        x, y, w, h = footer[0].box
+        return x + w // 2, y + h // 2
 
     @staticmethod
     def login_banner_close(image):

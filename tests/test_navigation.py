@@ -861,6 +861,7 @@ def test_stacked_login_banners_ignore_sparkle_and_do_not_reclick(monkeypatch):
     frames = iter([Observation(np.full((720, 1280, 3), n, np.uint8), None, 0)
                    for n in (90, 93, 160, 90)] + [Observation(None, 'home', 0)])
     nav.observe = lambda: next(frames)
+    nav.login_song_close = lambda obs: None
     nav.login_banner_close = lambda image: (1088, 114)
     nav.save = lambda *args: 'banner.png'
     clicks = []
@@ -868,3 +869,14 @@ def test_stacked_login_banners_ignore_sparkle_and_do_not_reclick(monkeypatch):
     monkeypatch.setattr(navigation.time, 'sleep', lambda _: None)
     assert nav.wait_for({'home'}, startup=True, timeout=15, stable_for=0).scene == 'home'
     assert clicks == [(1088, 114), (1088, 114)]
+
+
+@pytest.mark.parametrize('label,levels,expected', [
+    ('點擊關閉', 'EASY NORMAL HARD EXPERT', (638, 668)),
+    ('觀看MV', 'EASY NORMAL HARD EXPERT', None),
+    ('點擊關閉', 'EASY HARD EXPERT', None)])
+def test_login_song_requires_close_and_difficulty_row(label, levels, expected):
+    nav = Navigator.__new__(Navigator)
+    nav.text = lambda obs, pattern, roi: [SimpleNamespace(text=text, box=(592+i, 655, 93, 27))
+                                          for i, text in enumerate([label] if roi[0] == 555 else levels.split())]
+    assert nav.login_song_close(None) == expected
