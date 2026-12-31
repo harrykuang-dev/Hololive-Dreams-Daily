@@ -412,3 +412,11 @@ def test_noel_handover_recovery_needs_control(footer):
                           text=lambda _, pattern, roi: [SimpleNamespace(text=line)] if pattern == '.+' else [])
     result = Navigator.gift_transfer_dialogue(nav, SimpleNamespace(scene='park_dialogue'))
     assert result == (line if footer else None)
+
+
+def test_resume_advances_only_after_reward(tmp_path, monkeypatch):
+    before = ('dialogue', 'handover')
+    after = ('dialogue', 'farewell')
+    runner, events = runner_for(tmp_path, monkeypatch, [before]*4 + ['reward'] + [after]*5 + ['park'])
+    runner.finish_interaction(GIFT_PLACES[0], advance_dialogue=False)
+    assert events == [('click', (635, 635)), ('key', (0x45, .12))]

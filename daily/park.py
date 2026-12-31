@@ -74,6 +74,9 @@ class ParkRunner:
             # for this one continuation, never a new initial interaction.
             gift_line = (place in GIFT_PLACES and not speaker and
                          known_gift_line(signature))
+            if (place in GIFT_PLACES and not speaker and
+                    re.sub(r'[\s～~！!]+', '', signature) == '今天也要全力享受肌肉'):
+                return ParkView('farewell', observation, signature=signature)
             if lines and (len(speaker) == 1 or gift_line):
                 return ParkView('dialogue', observation, signature=signature)
             return ParkView('unknown', observation)
@@ -265,7 +268,8 @@ class ParkRunner:
             elif view.kind == 'scratch' and not scratch_clicked:
                 self.click(view.button)
                 scratch_clicked = True
-            elif view.kind == 'dialogue' and advance_dialogue:
+            elif ((view.kind == 'dialogue' and advance_dialogue)
+                  or (view.kind in ('dialogue', 'farewell') and reward_closed)):
                 if view.signature != last_dialogue:
                     last_dialogue, stable_since = view.signature, time.monotonic()
                 elif stable_since is not None and time.monotonic()-stable_since >= .32:

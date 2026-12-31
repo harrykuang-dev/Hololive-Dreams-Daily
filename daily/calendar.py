@@ -100,7 +100,7 @@ class DailyAttempts:
             directory = Path(value)
         return cls(directory, not_before=settings.get('daily_test_not_before'),
                    guard=recording.check, recording=recording.paths,
-                   allow_dialogue_recovery=bool(recording.paths().get('video')))
+                   allow_dialogue_recovery=None)
 
     def reserve(self, task: str) -> DailyAttempt:
         if not re.fullmatch('[a-z][a-z0-9_-]{0,79}', task):
@@ -163,7 +163,8 @@ class DailyAttempts:
         day = game_day(now)
         if self.wait_until(now) is not None:
             raise DailyUnavailable('每日對話接續尚未到實測時間')
-        if not self.allow_dialogue_recovery:
+        if self.allow_dialogue_recovery is False or (
+                self.allow_dialogue_recovery is None and not self.recording().get('video')):
             raise DailyUnavailable('目前未啟用錄影，本日對話保留原嘗試紀錄')
         path = self.directory / day / f'{task}.json'
         try:

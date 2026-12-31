@@ -189,3 +189,14 @@ def test_attempted_task_snapshot_includes_corrupt_records_and_changes_with_game_
     assert ledger.attempted_tasks() == {'park_gift_holo_house'}
     now[0] = moment('2026-11-02T04:05:00+08:00')
     assert ledger.attempted_tasks() == set()
+
+
+def test_runtime_recovery_checks_recording_when_resuming(tmp_path):
+    paths = {}
+    recording = SimpleNamespace(check=lambda: None, paths=lambda: paths)
+    ledger = DailyAttempts.from_runtime(tmp_path, tmp_path / 'userdata/daily', recording)
+    with pytest.raises(DailyUnavailable, match='目前未啟用錄影'):
+        ledger.resume_open_dialogue('lottery')
+    paths['video'] = 'ready.avi'
+    with pytest.raises(DailyUnavailable, match='沒有可接續'):
+        ledger.resume_open_dialogue('lottery')
