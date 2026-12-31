@@ -21,6 +21,12 @@ CREATE_FLAGS = (getattr(subprocess, 'CREATE_NO_WINDOW', 0)
                 | getattr(subprocess, 'ABOVE_NORMAL_PRIORITY_CLASS', 0))
 
 
+def watchdog_flags(parent_pid):
+    if parent_pid == os.getpid():
+        return CREATE_FLAGS & ~getattr(subprocess, 'CREATE_BREAKAWAY_FROM_JOB', 0)
+    return CREATE_FLAGS
+
+
 def session_directory(root):
     return root / 'userdata/daily/auto-watch'
 
@@ -135,7 +141,8 @@ class DesktopWatchdogLauncher:
             with (directory / 'watchdog.log').open('a', encoding='utf-8') as log:
                 child = subprocess.Popen([str(self.python), '-I', '-B', '-X', 'utf8',
                                           str(self.root / 'agent/auto_watch_worker.py'), '--config', str(config_path)],
-                                         cwd=self.root, stdout=log, stderr=log, creationflags=CREATE_FLAGS)
+                                         cwd=self.root, stdout=log, stderr=log,
+                                         creationflags=watchdog_flags(config['parent_pid']))
             self.children[job_id] = child
             return {'pid': child.pid, 'creation': process_creation_time(child.pid)}
         finally:

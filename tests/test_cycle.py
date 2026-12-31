@@ -102,3 +102,34 @@ def test_work_login_recovery_only_once_before_collection(tmp_path, monkeypatch, 
     else:
         assert action.perform(nav, TaskConfig('holowork'), None).status == TaskStatus.COMPLETE
     assert calls == (['work'] if reserved else ['work', 'release', ({'home'}, True), 'work'])
+
+
+def test_multiplayer_preflight_failure_keeps_reserved_energy_for_resume(tmp_path, monkeypatch):
+    action = cycle.CycleAction(START, tmp_path)
+    action.step = 'solo'
+    monkeypatch.setattr(cycle, 'stable_energy', lambda *_: 9)
+    nav = SimpleNamespace(to_solo_setup=lambda: None)
+    monkeypatch.setattr(cycle.RunDailyTask, 'execute', lambda *a, **kw: TaskResult(TaskStatus.COMPLETE, 'ok'))
+    action.perform(nav, TaskConfig('solo_live'), None)
+    for name, _ in action.tasks():
+        if name == 'multi_live':
+            break
+        action.finished = True
+    marker = action.folder / 'multi'
+    assert not marker.exists()
+    resumed = cycle.CycleAction(START + timedelta(hours=2), tmp_path)
+    assert resumed.multi == 4
+    assert 'multi_live' in [name for name, _ in resumed.tasks()]
+
+    def play(self, navigator, config, *, progress):
+        assert config.resource_budget == config.multiplier == 4
+        progress(TaskResult(TaskStatus.RUNNING, 'matching', pending_round=True))
+        assert not marker.exists()
+        progress(TaskResult(TaskStatus.RUNNING, 'result', 1))
+        assert marker.exists()
+        return TaskResult(TaskStatus.COMPLETE, 'done', 1)
+
+    resumed.step = 'multi'
+    monkeypatch.setattr(cycle.RunDailyTask, 'execute', play)
+    resumed.perform(nav, TaskConfig('multi_live'), lambda value: None)
+    assert 'multi_live' not in [name for name, _ in cycle.CycleAction(START, tmp_path).tasks()]

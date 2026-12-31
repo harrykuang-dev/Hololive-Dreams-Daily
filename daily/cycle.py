@@ -50,7 +50,10 @@ class CycleAction(RunDailyTask):
         self.folder = Path(directory) / 'cycles' / self.day
         self.folder.mkdir(parents=True, exist_ok=True)
         self.role = ROLES[(date.fromisoformat(self.day) - date(2026, 12, 31)).days % len(ROLES)]
-        self.multi = 0
+        self.reserve_path = self.folder / 'multi-budget'
+        self.multi = int(self.reserve_path.read_text('ascii')) if self.reserve_path.exists() else 0
+        if not 0 <= self.multi <= 5:
+            raise ValueError('Invalid multiplayer budget')
         self.work_round = target
 
     def tasks(self):
@@ -64,7 +67,7 @@ class CycleAction(RunDailyTask):
             marker = self.folder / step
             if daily and marker.exists():
                 continue
-            if daily and step in {'solo', 'multi', 'jump'}:
+            if daily and step in {'solo', 'jump'}:
                 marker.touch(exist_ok=False)
             override = {}
             if name in {'solo_live', 'multi_live'}:
@@ -120,6 +123,7 @@ class CycleAction(RunDailyTask):
         if step == 'solo':
             available = stable_energy(nav, nav.to_solo_setup(), 'solo_setup')
             cost, self.multi = split_live(available)
+            self.reserve_path.write_text(str(self.multi), encoding='ascii')
             if not cost:
                 return done('沒有 Live 體力')
             config = TaskConfig('solo_live', multiplier=cost, resource_budget=cost)
@@ -127,6 +131,13 @@ class CycleAction(RunDailyTask):
             if not self.multi:
                 return done('沒有預留多人 Live 體力')
             config = TaskConfig('multi_live', multiplier=self.multi, resource_budget=self.multi)
+
+            def report_multi(value):
+                if value.completed_rounds and not value.pending_round:
+                    (self.folder / 'multi').touch()
+                progress(value)
+
+            return run(nav, config, progress=report_multi)
         if step == 'jump':
             config = TaskConfig('jump_rope', rounds=3, multiplier=2, resource_budget=90)
         if step == 'cook':

@@ -262,3 +262,9 @@ def test_desktop_launcher_rejects_owner_mismatch_without_spawning(tmp_path, monk
     finally:
         launcher.close()
         junction_dir.rmdir()
+
+
+def test_scheduled_launcher_keeps_watchdog_in_task_scheduler_job():
+    pid = watchdog_launcher.os.getpid()
+    assert watchdog_launcher.watchdog_flags(pid) == CREATE_FLAGS & ~0x01000000
+    assert watchdog_launcher.watchdog_flags(pid + 1) == CREATE_FLAGS
