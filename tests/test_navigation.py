@@ -123,6 +123,54 @@ def test_repeated_displacement_stops_without_repeated_ok(monkeypatch):
     assert clicks == [(1118, 657)]
 
 
+def test_startup_retries_after_long_download_without_rearming_deadline(monkeypatch):
+    nav = Navigator.__new__(Navigator)
+    frames = iter([(i, 'game_title_ready') for i in range(18)] + [
+        (18, 'game_update'), (19, 'game_title_loading'), (190, None), (400, None),
+        (700, 'game_title_ready'), (701, 'game_title_ready'), (702, 'game_title_ready'),
+        (703, 'home'), (704, 'home')])
+    now = [0]
+    clicks = []
+
+    def observe():
+        now[0], scene = next(frames)
+        return Observation(None, scene, now[0])
+
+    nav.observe = observe
+    nav.game_update_button = lambda obs: (1100, 647, 36, 22)
+    nav.game_title_ready_button = lambda obs: (127, 575, 2, 2)
+    nav.inputs = SimpleNamespace(click=lambda *xy: clicks.append((now[0], xy)))
+    monkeypatch.setattr(navigation.time, 'monotonic', lambda: now[0])
+    monkeypatch.setattr(navigation.time, 'sleep', lambda _: None)
+    assert nav.wait_for({'home'}, startup=True, timeout=150).scene == 'home'
+    assert clicks == [(i, (128, 576)) for i in range(0, 18, 2)] + [
+        (18, (1118, 658)), (700, (128, 576)), (702, (128, 576))]
+
+
+@pytest.mark.parametrize('update,limit', [(False, 150), (True, 900)])
+def test_repeated_title_taps_cannot_extend_login_deadline(monkeypatch, update, limit):
+    nav = Navigator.__new__(Navigator)
+    now = [0]
+    clicks = []
+    times = iter([0, 2, 4, limit - 2, limit])
+
+    def observe():
+        now[0] = next(times)
+        scene = 'game_update' if update and now[0] == 0 else 'game_title_ready'
+        return Observation(None, scene, now[0])
+
+    nav.observe = observe
+    nav.game_update_button = lambda obs: (1100, 647, 36, 22)
+    nav.game_title_ready_button = lambda obs: (127, 575, 2, 2)
+    nav.inputs = SimpleNamespace(click=lambda *xy: clicks.append(now[0]))
+    nav.save = lambda *args: 'timeout.png'
+    monkeypatch.setattr(navigation.time, 'monotonic', lambda: now[0])
+    monkeypatch.setattr(navigation.time, 'sleep', lambda _: None)
+    with pytest.raises(NavigationError, match='逾時'):
+        nav.wait_for({'home'}, startup=True, timeout=150)
+    assert clicks == [0, 2, 4, limit - 2]
+
+
 def test_displaced_session_preserves_screen_and_raises_before_navigation():
     navigator = Navigator.__new__(Navigator)
     navigator.inputs = SimpleNamespace(check=lambda: None)

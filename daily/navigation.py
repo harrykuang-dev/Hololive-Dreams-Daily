@@ -415,7 +415,6 @@ class Navigator:
         unknown_since = None
         displaced_at = None
         notice_seen = None
-        title_taps = 0
         next_tap = 0
         while True:
             try:
@@ -477,7 +476,7 @@ class Navigator:
                     continue
                 if observation.scene is not None:
                     unknown_since = None
-                elif login_flow and not self._unknown_recovery_used:
+                elif login_flow and not update_confirmed and not self._unknown_recovery_used:
                     if unknown_since is None:
                         unknown_since = time.monotonic()
                     elif time.monotonic() - unknown_since >= 4 and not self.login_continuation_button(observation):
@@ -510,12 +509,14 @@ class Navigator:
                 elif observation.scene == 'game_title' and observation.scene not in game_entered:
                     recovery = self.game_title_button
                 elif observation.scene == 'game_title_ready' and (
-                        observation.scene not in game_entered
-                        or startup and title_taps < 8 and time.monotonic() >= next_tap):
+                        time.monotonic() >= next_tap if startup else observation.scene not in game_entered):
                     recovery = self.game_title_ready_button
                 elif observation.scene == 'game_update' and not update_confirmed:
                     recovery = self.game_update_button
             button = recovery(observation) if recovery is not None else None
+            title_tap = startup and observation.scene == 'game_title_ready'
+            if title_tap and deadline is not None and time.monotonic() >= deadline:
+                button = None
             if button is not None:
                 if bonus_key is not None and bonus_clicks >= 12:
                     raise NavigationError('登入獎勵頁數已達上限，請檢查錄影')
@@ -537,13 +538,13 @@ class Navigator:
                     reward_closed = False
                 elif observation.scene in {'game_title', 'game_title_ready'}:
                     game_entered.add(observation.scene)
-                    if startup and observation.scene == 'game_title_ready':
-                        title_taps += 1
+                    if title_tap:
                         next_tap = time.monotonic() + 2
                 elif observation.scene == 'game_update':
                     update_confirmed = True
+                    login_flow = False
                     game_entered.discard('game_title')
-                if timeout is not None:
+                if timeout is not None and not title_tap:
                     deadline = time.monotonic() + (900 if observation.scene == 'game_update' else timeout)
                 stable_since = last_scene = None
                 continue
