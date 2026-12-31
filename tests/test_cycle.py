@@ -75,3 +75,30 @@ def test_cycle_jump_budget(tmp_path, monkeypatch):
     result = action.perform(nav, TaskConfig('jump_rope'), None)
     assert result.completed_rounds == 2
     assert calls == [(2, 30), (1, 15)]
+
+
+@pytest.mark.parametrize('reserved,repeat', [(False, False), (False, True), (True, False)])
+def test_work_login_recovery_only_once_before_collection(tmp_path, monkeypatch, reserved, repeat):
+    action = cycle.CycleAction(START, tmp_path)
+    action.step = 'work'
+    calls = []
+    key = cycle.work_round_key(START, START)
+    nav = SimpleNamespace(
+        daily_attempts=SimpleNamespace(clock=lambda: START, attempted_tasks=lambda: {key} if reserved else set()),
+        inputs=SimpleNamespace(release_all=lambda: calls.append('release')),
+        recording=SimpleNamespace(mark=lambda *args, **kw: None),
+        wait_for=lambda scenes, timeout, startup: calls.append((scenes, startup)))
+
+    def run(self, navigator, config, **kw):
+        calls.append('work')
+        if calls.count('work') == 1 or repeat:
+            raise cycle.SessionDisplaced('notice.png')
+        return TaskResult(TaskStatus.COMPLETE, 'ok')
+
+    monkeypatch.setattr(cycle.RunDailyTask, 'execute', run)
+    if reserved or repeat:
+        with pytest.raises(cycle.SessionDisplaced):
+            action.perform(nav, TaskConfig('holowork'), None)
+    else:
+        assert action.perform(nav, TaskConfig('holowork'), None).status == TaskStatus.COMPLETE
+    assert calls == (['work'] if reserved else ['work', 'release', ({'home'}, True), 'work'])

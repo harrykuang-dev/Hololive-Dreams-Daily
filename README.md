@@ -40,7 +40,7 @@ Login rewards can be dismissed through their login-reward heading and footer con
 
 Cooking, solo Live and multiplayer Live each require a user-entered round count. Fishing is an optional task and uses the second location shown in the reference recording. Once-daily features can be validated at their interaction entry without consuming a play.
 
-When connecting, the program checks the full other-device login notice and its OK button before dismissing it. It retries a recognized tap-to-start screen at 10% from the left and 80% from the top, then verifies the park. If the notice interrupts gameplay or settlement, the task stops and preserves its progress.
+When connecting, the program checks the full other-device login notice and its OK button before dismissing it. It retries a recognized tap-to-start screen at 10% from the left and 80% from the top, then verifies the park. If the notice appears while opening holoWork, scheduled runs reconnect once and check notifications again only if collection or dispatch has not started. If the notice interrupts gameplay or settlement, the task stops and preserves its progress.
 
 The local Windows schedule starts `tools/run_cycle.ps1` with an interactive, unlocked desktop. It follows the active Daily shortcut and calls `agent/scheduled.py --cycle --at <ISO time with offset>`. This mode always records. It checks holoWork each round, runs daily steps once per game day and drains available energy with in-game Auto and Jump Rope. An unresolved last result blocks a new cycle. Use `-Check` on the launcher to check the installed entry without controlling the game.
 

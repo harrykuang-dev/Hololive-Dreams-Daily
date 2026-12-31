@@ -3,10 +3,10 @@ import json
 from pathlib import Path
 
 from .actions import RunDailyTask
-from .calendar import game_day
+from .calendar import game_day, work_round_key
 from .contracts import TaskConfig, TaskResult, TaskStatus
 from .live import SoloLiveRunner
-from .navigation import NavigationError
+from .navigation import NavigationError, SessionDisplaced
 from .resources import read_energy_balance
 from .rotation import verify_leader
 from .settings import setting_node
@@ -96,6 +96,18 @@ class CycleAction(RunDailyTask):
 
         if step in {'start', 'home', 'end'}:
             return run(nav, config, progress=progress)
+        if step == 'work':
+            try:
+                return run(nav, config, progress=progress)
+            except SessionDisplaced:
+                ledger = nav.daily_attempts
+                key = work_round_key(self.work_round, ledger.clock())
+                if key in ledger.attempted_tasks():
+                    raise
+                nav.inputs.release_all()
+                nav.recording.mark('holowork_login_recovery', key=key)
+                nav.wait_for({'home'}, timeout=150, startup=True)
+                return run(nav, config, progress=progress)
         if step == 'rewards':
             nav.to_home()
         if step == 'role':

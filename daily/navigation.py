@@ -414,7 +414,7 @@ class Navigator:
         notice_closed = False
         unknown_since = None
         displaced_at = None
-        notice_reads = 0
+        notice_seen = None
         title_taps = 0
         next_tap = 0
         while True:
@@ -430,10 +430,11 @@ class Navigator:
                     continue
                 button = self.displaced_button(error.observation)
                 if button is None:
-                    notice_reads += 1
-                    if notice_reads >= 3:
+                    if notice_seen is None:
+                        notice_seen = time.monotonic()
+                    if time.monotonic() - notice_seen >= 12:
                         raise
-                    self.inputs.pause(.25)
+                    self.inputs.pause(.5)
                     continue
                 x, y, w, h = button
                 self.inputs.click(int(x + w/2), int(y + h/2))
