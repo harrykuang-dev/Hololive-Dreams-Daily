@@ -243,23 +243,25 @@ class MultiplayerLiveRunner:
             return 'group', button
         return None, None
 
-    def finish_result(self, confirmed, timeout=600):
+    def finish_result(self, confirmed, timeout=900):
         deadline = time.monotonic() + timeout
         current = None
         clicked_at, retried = 0, False
         auto_proven = False
-        closed = set()
+        closed = {}
         dialogs = {'holowork_get': 'received_reward_button', 'live_achievement': 'live_achievement_button',
                    'live_rank_up': 'live_rank_up_button'}
         while time.monotonic() < deadline:
             frame = self.nav.observe()
             if current is not None and frame.scene in dialogs:
-                if frame.scene not in closed:
+                attempts, last_click = closed.get(frame.scene, (0, 0))
+                if not attempts or (frame.scene == 'live_achievement' and attempts == 1
+                                    and time.monotonic() - last_click >= 3):
                     button = getattr(self.nav, dialogs[frame.scene])(frame)
                     if button is not None:
                         x, y, w, h = button
                         self.nav.inputs.click(int(x+w/2), int(y+h/2))
-                        closed.add(frame.scene)
+                        closed[frame.scene] = (attempts + 1, time.monotonic())
                         deadline = time.monotonic() + 30
                 self.nav.inputs.pause(.15)
                 continue

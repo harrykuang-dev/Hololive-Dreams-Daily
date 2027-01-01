@@ -201,3 +201,27 @@ def test_set_shared_energy_before_match(monkeypatch):
                         lambda self, *args, **kw: calls.append((args, kw)))
     MultiplayerLiveRunner(nav, None).prepare_energy(TaskConfig('multi_live', multiplier=3), 3)
     assert calls == [(('solo_live', 3, 3), {'required_cost': 3})]
+
+
+def test_late_multiplayer_score_and_stalled_achievement(monkeypatch):
+    clock = [0]
+    clicks = []
+    confirmed = []
+    frames = iter([(0, None), (660, 'group'), (661, 'auto'), (662, 'live_achievement'),
+                   (663, 'live_achievement'), (666, 'live_achievement'), (670, 'live_achievement'),
+                   (672, 'replay')])
+
+    def observe():
+        clock[0], scene = next(frames)
+        return SimpleNamespace(scene=scene)
+
+    monkeypatch.setattr('daily.multiplayer.time', SimpleNamespace(monotonic=lambda: clock[0]))
+    nav = SimpleNamespace(observe=observe, inputs=SimpleNamespace(
+        click=lambda *xy: clicks.append((clock[0], xy)), pause=lambda _: None),
+        live_achievement_button=lambda _: (1000, 60, 40, 40))
+    runner = MultiplayerLiveRunner(nav, None)
+    runner.replay_button = lambda frame: True if frame.scene == 'replay' else None
+    runner.result_page = lambda frame: (frame.scene, SimpleNamespace(box=(1100, 640, 60, 30)))
+    assert runner.finish_result(confirmed.append).scene == 'replay'
+    assert len(confirmed) == 1
+    assert clicks == [(660, (1130, 655)), (661, (1130, 655)), (662, (1020, 80)), (666, (1020, 80))]
