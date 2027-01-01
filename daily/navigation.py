@@ -1388,7 +1388,7 @@ class Navigator:
         return self.wait_for({destination}, timeout=15)
 
     def choose_minigame(self, portal, title, *, allow_english=False):
-        def go_button(frame):
+        def go_button(frame, retries=5):
             if frame.scene != 'minigame_portal':
                 return None
             labels = self.text(frame, title, roi=(20, 470, 1240, 100))
@@ -1398,6 +1398,9 @@ class Navigator:
                 x, _, width, _ = labels[0].box
                 left = max(0, x+width//2-120)
                 buttons = self.vision.find_all(frame.image, 'portal_go', roi=(left, 570, 240, 85))
+                if not buttons and retries:
+                    self.inputs.pause(.15)
+                    return go_button(self.observe(), retries - 1)
                 if len(buttons) != 1:
                     raise EntryUnavailable('未確認唯一的小遊戲入口')
                 return buttons[0].box

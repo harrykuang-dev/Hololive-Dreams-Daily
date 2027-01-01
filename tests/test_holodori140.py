@@ -29,7 +29,7 @@ def test_raft_requires_one_matching_portal():
     clicks = []
     nav = NS(observe=lambda: NS(scene='minigame_portal', image=1),
              text=lambda *a, **kw: [NS(box=(250, 480, 100, 40))],
-             inputs=NS(click=lambda x, y: clicks.append((x, y))),
+             inputs=NS(click=lambda x, y: clicks.append((x, y)), pause=lambda _: None),
              vision=NS(find_all=lambda *a, **kw: []))
     nav.choose_minigame = Navigator.choose_minigame.__get__(nav)
     with pytest.raises(EntryUnavailable):
@@ -127,3 +127,22 @@ def test_multi_replay_exit_requires_both_labels_and_the_matching_heading():
     assert Navigator.replay_exit(nav, object()) == ('multi_replay', (786, 418))
     labels.pop(2)
     assert Navigator.replay_exit(nav, object()) is None
+
+
+@pytest.mark.parametrize('initial', [0, 1, 2])
+def test_portal_waits_only_for_missing_go_during_slide(initial):
+    clicks, pauses = [], []
+    portal = NS(scene='minigame_portal', image=1)
+    button = NS(box=(559, 580, 164, 57))
+    nav = NS(observe=lambda: portal, text=lambda *a, **kw: [NS(box=(580, 490, 120, 40))],
+             inputs=NS(click=lambda *xy: clicks.append(xy), pause=pauses.append),
+             vision=NS(match=lambda *a: None,
+                       find_all=lambda *a, **kw: [button] * (1 if pauses else initial)))
+    if initial == 2:
+        with pytest.raises(EntryUnavailable):
+            Navigator.choose_minigame(nav, portal, '^蹦蹦大跳繩$')
+        assert not clicks and not pauses
+    else:
+        Navigator.choose_minigame(nav, portal, '^蹦蹦大跳繩$')
+        assert clicks == [(641, 608)]
+        assert pauses == ([] if initial else [.15])
