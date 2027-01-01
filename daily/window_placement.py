@@ -156,30 +156,15 @@ def restore_game_window(hwnd, placement, stopping):
             time.sleep(.05)
 
 
-def settlement_obstruction(hwnd, placement, x, y):
+def settlement_point_visible(hwnd, x, y):
     user = ctypes.WinDLL('user32', use_last_error=True)
     with _physical_pixels(user):
         _identity(user, hwnd)
-        foreground = _api(user, 'GetForegroundWindow', win.HWND)
-        if foreground() != hwnd:
-            return True, None
+        if _api(user, 'GetForegroundWindow', win.HWND)() != hwnd:
+            return False
         current = _read_placement(user, hwnd)
         point = win.POINT(round(x * current.width / 1280), round(y * current.height / 720))
         convert = _api(user, 'ClientToScreen', win.BOOL, win.HWND, ctypes.POINTER(win.POINT))
         if not convert(hwnd, ctypes.byref(point)):
-            raise WindowPlacementError('無法確認多人結算按鈕位置')
-        hit = _api(user, 'WindowFromPoint', win.HWND, win.POINT)(point)
-        if hit == hwnd:
-            return False, None
-        if not hit or current != placement:
-            return True, None
-        info = MonitorInfo()
-        info.size = ctypes.sizeof(info)
-        monitor = _api(user, 'MonitorFromWindow', win.HANDLE, win.HWND, win.DWORD)(hwnd, 0)
-        read = _api(user, 'GetMonitorInfoW', win.BOOL, win.HANDLE, ctypes.POINTER(MonitorInfo))
-        if not monitor or not read(monitor, ctypes.byref(info)) or current.left <= info.work.left:
-            return True, None
-        point.x -= current.left - info.work.left
-        if _api(user, 'WindowFromPoint', win.HWND, win.POINT)(point) != hwnd:
-            return True, None
-        return True, WindowPlacement(info.work.left, current.top, current.width, current.height)
+            return False
+        return _api(user, 'WindowFromPoint', win.HWND, win.POINT)(point) == hwnd

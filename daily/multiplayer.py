@@ -14,7 +14,7 @@ from .live_validation import LiveBlocked, LiveUnconfirmed, validate_live_start
 from .navigation import NavigationError, wait_for_frame
 from .resources import EnergySettings, ResourceUnavailable, read_energy_balance, read_setup_cost
 from .vision import DIFFICULTY_CENTERS, selected_difficulty
-from .window_placement import restore_game_window, settlement_obstruction
+from .window_placement import settlement_point_visible
 
 
 NEXT_ROI = (1060, 620, 180, 75)
@@ -276,15 +276,13 @@ class MultiplayerLiveRunner:
         if getattr(self.nav, 'recording', None):
             self.nav.recording.mark(event, **values)
 
-    def obstruction(self, x, y):
+    def point_visible(self, x, y):
         hwnd = getattr(getattr(self.nav, 'recording', None), 'hwnd', None)
-        if not hwnd:
-            return False, None
-        return settlement_obstruction(hwnd, getattr(self.nav, '_placement', None), x, y)
+        return not hwnd or settlement_point_visible(hwnd, x, y)
 
     def click_next(self, target):
         def verify():
-            if self.obstruction(*target)[0]:
+            if not self.point_visible(*target):
                 raise NavigationError('多人結算按鈕遭遮擋，未點擊')
 
         if isinstance(self.nav.inputs, Inputs):
@@ -294,16 +292,7 @@ class MultiplayerLiveRunner:
             self.nav.inputs.click(*target)
 
     def finish_result(self, confirmed, timeout=900):
-        self._shifted = False
         self._reported_disconnect = False
-        try:
-            return self.wait_result(confirmed, timeout)
-        finally:
-            if self._shifted:
-                restore_game_window(self.nav.recording.hwnd, self.nav._placement, lambda: False)
-                self.mark('multi_window_restored')
-
-    def wait_result(self, confirmed, timeout):
         deadline = time.monotonic() + timeout
         star_frames = 0
         current = None
@@ -342,19 +331,11 @@ class MultiplayerLiveRunner:
                 return frame
 
             page, next_button = self.result_page(frame)
-            target = center(next_button) if page else (1130, 653)
-            blocked, shift = self.obstruction(*target) if page or current is None else (False, None)
-            if blocked:
-                if shift and not self._shifted and (page or (
-                        exact(self.nav, frame, r'^MULTI\s*SCORE$', (285, 6, 250, 56))
-                        and self.group_scores(frame))):
-                    self.nav.inputs.check()
-                    self._shifted = True
-                    restore_game_window(self.nav.recording.hwnd, shift, self.nav.inputs.stopping)
-                    self.mark('multi_window_shifted', left=shift.left)
-                self.nav.inputs.pause(.25)
-                continue
             if page is not None:
+                target = center(next_button)
+                if not self.point_visible(*target):
+                    self.nav.inputs.pause(.25)
+                    continue
                 next_index = RESULT_ORDER.index(page)
                 if current is None or next_index > RESULT_ORDER.index(current):
                     if next_index > RESULT_ORDER.index('auto') and not auto_proven:
