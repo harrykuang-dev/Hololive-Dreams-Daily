@@ -65,12 +65,17 @@ class ParkRunner:
     def __init__(self, navigator, progress=lambda result: None):
         self.nav, self.progress = navigator, progress
 
-    def read(self, observation, place):
+    def read(self, observation, place, interacting=False):
         # Modal evidence is checked before the underlying park toolbar.
         reward = self.nav.text(observation, '^GET!$', (530, 20, 230, 110))
         close = self.nav.text(observation, '^點擊關閉$', (480, 600, 350, 105)) if reward else []
         if len(reward) == len(close) == 1:
             return ParkView('reward', observation, tuple(close[0].box))
+        if (interacting and place in GIFT_PLACES and not reward
+                and observation.scene == 'park_dialogue' and observation.image is not None
+                and (self.nav.park_dialogue_footer(observation)
+                     or self.nav.vision.match(observation.image, 'park_dialogue_next'))):
+            return ParkView('gift_next', observation)
         scratch = self.nav.text(observation, '^點擊刮開[!！]$', (480, 565, 350, 85))
         if (place == LOTTERY_PLACE and len(scratch) == 1 and
                 self.nav.vision.match(observation.image, 'lottery_scratch_card')):
@@ -273,14 +278,18 @@ class ParkRunner:
         page_count = 0
         reward_closed = scratch_clicked = False
         park_since = None
+        next_e = time.monotonic() + .3
         while time.monotonic() < deadline:
-            view = self.read(self.nav.observe(), place)
+            view = self.read(self.nav.observe(), place, True)
             if view.kind not in ('park', 'entry', 'prompt_loading'):
                 park_since = None
             if view.kind == 'reward' and not reward_closed:
                 reward = self.nav.save(view.observation, place.key + '-reward')
                 self.click(view.button)
                 reward_closed = True
+            elif view.kind == 'gift_next' and time.monotonic() >= next_e:
+                self.nav.inputs.key(0x45, .12)
+                next_e = time.monotonic() + .7
             elif view.kind == 'scratch' and not scratch_clicked:
                 self.click(view.button)
                 scratch_clicked = True

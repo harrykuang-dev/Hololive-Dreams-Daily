@@ -873,6 +873,7 @@ def test_stacked_login_banners_ignore_sparkle_and_do_not_reclick(monkeypatch):
 
 @pytest.mark.parametrize('label,levels,expected', [
     ('點擊關閉', 'EASY NORMAL HARD EXPERT', (638, 668)),
+    ('點按關閉', 'EASY NORMAL HARD EXPERT', (638, 668)),
     ('觀看MV', 'EASY NORMAL HARD EXPERT', None),
     ('點擊關閉', 'EASY HARD EXPERT', None)])
 def test_login_song_requires_close_and_difficulty_row(label, levels, expected):
@@ -880,3 +881,36 @@ def test_login_song_requires_close_and_difficulty_row(label, levels, expected):
     nav.text = lambda obs, pattern, roi: [SimpleNamespace(text=text, box=(592+i, 655, 93, 27))
                                           for i, text in enumerate([label] if roi[0] == 555 else levels.split())]
     assert nav.login_song_close(None) == expected
+
+
+@pytest.mark.parametrize('cross', [False, True])
+def test_achievement_uses_actual_cross_center(cross):
+    import cv2
+    frame = np.zeros((720, 1280, 3), np.uint8)
+    cv2.circle(frame, (1042, 103), 27, (255, 160, 0), 4)
+    if cross:
+        for sign in (-1, 1):
+            cv2.line(frame, (1033, 103-9*sign), (1051, 103+9*sign), (255, 160, 0), 7)
+    nav = Navigator.__new__(Navigator)
+    nav.text = lambda obs, pattern, roi: [SimpleNamespace(text=t) for t in (
+        ['達成獎勵'] if roi[0] == 500 else ['HI-SCORE', '最大Combo', 'Full Combo'])]
+    box = nav.live_achievement_button(Observation(frame, 'live_achievement', 0))
+    assert box == ((1012, 73, 60, 60) if cross else None)
+
+
+def test_login_banners_with_same_background_and_changed_content(monkeypatch):
+    nav = Navigator.__new__(Navigator)
+    first = np.full((720, 1280, 3), 90, np.uint8)
+    second = first.copy()
+    second[225:375, 320:600] = 210
+    frames = iter([Observation(a, None, 0) for a in (first, first, second, second)]
+                  + [Observation(None, 'home', 0)])
+    nav.observe = lambda: next(frames)
+    nav.login_song_close = lambda obs: None
+    nav.login_banner_close = lambda image: (1088, 114)
+    nav.save = lambda *args: 'banner.png'
+    clicks = []
+    nav.inputs = SimpleNamespace(click=lambda *xy: clicks.append(xy), pause=lambda _: None)
+    monkeypatch.setattr(navigation.time, 'sleep', lambda _: None)
+    assert nav.wait_for({'home'}, startup=True, timeout=15, stable_for=0).scene == 'home'
+    assert clicks == [(1088, 114), (1088, 114)]

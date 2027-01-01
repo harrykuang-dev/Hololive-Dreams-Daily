@@ -434,3 +434,33 @@ def test_gift_nameplate_fallback(plate, footer, lottery, kind):
                           if roi == (200, 610, 850, 60) else [])
     observation = SimpleNamespace(image=image, scene='park_dialogue')
     assert ParkRunner(nav).read(observation, LOTTERY_PLACE if lottery else GIFT_PLACES[2]).kind == kind
+
+
+@pytest.mark.parametrize('footer,interacting,expected', [
+    (True, True, 'gift_next'), (True, False, 'unknown'), (False, True, 'unknown')])
+def test_gift_control_without_readable_speaker_or_line(footer, interacting, expected):
+    def text(obs, label, roi):
+        if interacting and footer:
+            assert label == '^GET!$'
+        return []
+
+    obs = SimpleNamespace(scene='park_dialogue', image=np.zeros((720, 1280, 3), np.uint8))
+    nav = SimpleNamespace(text=text, park_dialogue_footer=lambda _: footer,
+                          vision=SimpleNamespace(match=lambda *_: None))
+    assert ParkRunner(nav).read(obs, GIFT_PLACES[0], interacting).kind == expected
+
+
+def test_gift_keeps_advancing_verified_footer_until_get_and_stops_in_park(tmp_path, monkeypatch):
+    runner, events = runner_for(tmp_path, monkeypatch,
+        ['entry'] + ['gift_next'] * 42 + ['reward'] + ['gift_next'] * 6 + ['entry'] * 5)
+    assert runner.consume(GIFT_PLACES[2]) == 'reward.png'
+    assert events.count(('click', (635, 635))) == 1
+    assert events.count(('key', (0x45, .12))) > 10
+    assert set(runner.nav.daily_attempts.completed_tasks()) == {GIFT_PLACES[2].key}
+
+
+def test_visible_get_has_priority_over_gift_footer():
+    nav = SimpleNamespace(text=lambda *_: [SimpleNamespace(box=(520, 620, 230, 40))],
+                          park_dialogue_footer=lambda _: pytest.fail('GET must be handled first'))
+    obs = SimpleNamespace(scene='park_dialogue', image=object())
+    assert ParkRunner(nav).read(obs, GIFT_PLACES[0], True).kind == 'reward'

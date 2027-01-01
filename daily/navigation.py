@@ -415,11 +415,22 @@ class Navigator:
         file_update_acknowledged = False
         closed_banners = []
         closed_songs = []
+
+        def new_panel(sample, history, limit, threshold):
+            if len(history) >= limit:
+                return False
+            for old in history:
+                delta = cv2.absdiff(sample, old)
+                if delta.mean() <= threshold and (delta.mean(axis=2) > 35).mean() < .06:
+                    return False
+            return True
+
         bonus_acknowledged = set()
         bonus_clicks = 0
         login_flow = False
         reward_closed = False
-        achievement_closed = False
+        achievement_clicks = 0
+        achievement_retry_at = 0
         game_entered = set()
         update_confirmed = False
         notice_closed = False
@@ -490,8 +501,7 @@ class Navigator:
                     if song is not None:
                         cover = cv2.resize(observation.image[82:550, 82:550], (20, 20),
                                            interpolation=cv2.INTER_AREA)
-                        if len(closed_songs) < 12 and all(
-                                cv2.absdiff(cover, old).mean() > 20 for old in closed_songs):
+                        if new_panel(cover, closed_songs, 12, 20):
                             self.save(observation, 'login-song')
                             self.inputs.click(*song)
                             closed_songs.append(cover)
@@ -502,8 +512,7 @@ class Navigator:
                     if close is not None:
                         sample = cv2.resize(observation.image[125:595, 220:1060], (24, 14),
                                             interpolation=cv2.INTER_AREA)
-                        if len(closed_banners) < 10 and all(
-                                cv2.absdiff(sample, old).mean() > 25 for old in closed_banners):
+                        if new_panel(sample, closed_banners, 10, 25):
                             self.save(observation, 'login-banner')
                             self.inputs.click(*close)
                             closed_banners.append(sample)
@@ -542,7 +551,8 @@ class Navigator:
                         recovery = self.login_continuation_button
                 elif observation.scene == 'holowork_get' and not reward_closed:
                     recovery = self.received_reward_button
-                elif observation.scene == 'live_achievement' and not achievement_closed:
+                elif (observation.scene == 'live_achievement' and achievement_clicks < 2
+                      and time.monotonic() >= achievement_retry_at):
                     recovery = self.live_achievement_button
                 elif observation.scene == 'game_title' and observation.scene not in game_entered:
                     recovery = self.game_title_button
@@ -572,7 +582,8 @@ class Navigator:
                 elif observation.scene == 'holowork_get':
                     reward_closed = True
                 elif observation.scene == 'live_achievement':
-                    achievement_closed = True
+                    achievement_clicks += 1
+                    achievement_retry_at = time.monotonic() + 3
                     reward_closed = False
                 elif observation.scene in {'game_title', 'game_title_ready'}:
                     game_entered.add(observation.scene)
@@ -623,8 +634,9 @@ class Navigator:
         return words == {'遊玩方式', '活動加成'}
 
     def login_song_close(self, observation):
-        footer = self.text(observation, '^點擊關閉$', (555, 628, 165, 80))
-        if len(footer) != 1 or footer[0].text.strip() != '點擊關閉':
+        hint = r'^(?:[點点][擊击按][關关][閉闭]|TAP\s+TO\s+CLOSE)$'
+        footer = self.text(observation, hint, (555, 628, 165, 80))
+        if len(footer) != 1 or not re.fullmatch(hint, footer[0].text.strip(), re.I):
             return None
         labels = self.text(observation, '^(EASY|NORMAL|HARD|EXPERT)$', (640, 460, 620, 90))
         if [hit.text.strip() for hit in sorted(labels, key=lambda hit: hit.box[0])] != [
@@ -634,10 +646,10 @@ class Navigator:
         return x + w // 2, y + h // 2
 
     @staticmethod
-    def login_banner_close(image):
+    def circular_close(image, left, top):
         if image is None or image.shape[:2] != (720, 1280):
             return None
-        icon = cv2.cvtColor(image[68:160, 1042:1134], cv2.COLOR_BGR2HSV)[:, :, 1]
+        icon = cv2.cvtColor(image[top:top+92, left:left+92], cv2.COLOR_BGR2HSV)[:, :, 1]
         template = np.zeros((63, 63), np.uint8)
         cv2.circle(template, (31, 31), 27, 255, 4)
         for y in (22, 40):
@@ -648,13 +660,20 @@ class Navigator:
         center = icon[y+12:y+51, x+12:x+51]
         if cv2.matchTemplate(center, template[12:51, 12:51], cv2.TM_CCOEFF_NORMED)[0, 0] < .72:
             return None
+        return left + x + 31, top + y + 31
+
+    @staticmethod
+    def login_banner_close(image):
+        close = Navigator.circular_close(image, 1042, 68)
+        if close is None:
+            return None
         edges = cv2.Canny(cv2.cvtColor(image, cv2.COLOR_BGR2GRAY), 50, 130)
         if np.mean(edges[125:595, 220:1060] > 0) < .035:
             return None
         if any(np.mean(region > 0) > .012 for region in
                (edges[125:595, :200], edges[605:695, 220:1060], edges[170:595, 1070:])):
             return None
-        return x + 1073, y + 99
+        return close
 
     def file_update_button(self, observation):
         title = r'^有新的[檔档]案更新$'
@@ -821,7 +840,11 @@ class Navigator:
             )
             if any(len(self.text(observation, pattern, roi)) != 1 for pattern, roi in labels):
                 return None
-        return (1015, 70, 60, 60)
+        close = self.circular_close(observation.image, 996, 58)
+        if close is None:
+            return None
+        x, y = close
+        return (x - 30, y - 30, 60, 60)
 
     def game_update_button(self, observation):
         amount = r'[0-9]+(?:[.][0-9]+)?\s*[KkMmGg][Bb]'
