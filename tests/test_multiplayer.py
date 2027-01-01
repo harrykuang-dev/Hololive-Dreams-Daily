@@ -225,3 +225,98 @@ def test_late_multiplayer_score_and_stalled_achievement(monkeypatch):
     assert runner.finish_result(confirmed.append).scene == 'replay'
     assert len(confirmed) == 1
     assert clicks == [(660, (1130, 655)), (661, (1130, 655)), (662, (1020, 80)), (666, (1020, 80))]
+
+
+def test_interrupted_group_requires_all_slots_and_one_active_score():
+    positions = [155, 390, 625, 860, 1095]
+    lost = [SimpleNamespace(text='已中斷', box=(x - 30, 180, 60, 20)) for x in positions if x != 390]
+    scores = [SimpleNamespace(text='01340077', box=(305, 545, 170, 32))]
+    nav = SimpleNamespace(text=lambda _, pattern, roi: scores if roi[1] == 539 else lost)
+    runner = MultiplayerLiveRunner(nav, None)
+    assert runner.group_scores(None)
+    scores[0].text = '00000000'
+    assert not runner.group_scores(None)
+    scores[0].text = '01340077'
+    lost[-1] = lost[0]
+    assert not runner.group_scores(None)
+
+
+def test_star_transition_has_no_input_and_accepts_late_scores(monkeypatch):
+    from daily.multiplayer import settlement_stars
+    image = np.zeros((720, 1280, 3), np.uint8)
+    assert not settlement_stars(image)
+    image[30:60, 30:60] = 255
+    image[400:] = (64, 49, 10)
+    assert settlement_stars(image)
+    clock, clicks, confirmed = [0], [], []
+    frames = iter([(400, None), (402, None), (404, None), (940, None), (941, 'auto'), (942, 'replay')])
+
+    def observe():
+        clock[0], scene = next(frames)
+        return SimpleNamespace(scene=scene, image=None if scene else image)
+
+    monkeypatch.setattr('daily.multiplayer.time', SimpleNamespace(monotonic=lambda: clock[0]))
+    nav = SimpleNamespace(observe=observe, inputs=SimpleNamespace(
+        click=lambda *xy: clicks.append(clock[0]), pause=lambda _: None))
+    runner = MultiplayerLiveRunner(nav, None)
+    runner.replay_button = lambda frame: True if frame.scene == 'replay' else None
+    runner.result_page = lambda frame: (frame.scene, SimpleNamespace(box=(1100, 640, 60, 30)))
+    assert runner.finish_result(confirmed.append).scene == 'replay'
+    assert len(confirmed) == 1 and clicks == [941]
+
+
+@pytest.mark.parametrize('failure', [True, False])
+def test_obstruction_rechecks_and_restores_window(monkeypatch, failure):
+    moves, clicks, confirmed = [], [], []
+    scenes = iter(['group', 'group', 'auto', 'replay'])
+    nav = SimpleNamespace(recording=SimpleNamespace(hwnd=1, mark=lambda *a, **kw: None),
+                          _placement='original', observe=lambda: SimpleNamespace(scene=next(scenes)),
+                          inputs=SimpleNamespace(check=lambda: None, stopping=lambda: False,
+                                                 click=lambda *xy: clicks.append(xy), pause=lambda _: None))
+    runner = MultiplayerLiveRunner(nav, None)
+    runner.replay_button = lambda frame: True if frame.scene == 'replay' else None
+    runner.result_page = lambda frame: (frame.scene, SimpleNamespace(box=(1100, 640, 60, 30)))
+
+    def obstruction(*xy):
+        if moves and failure:
+            raise RuntimeError('interrupted')
+        return (False, None) if moves else (True, SimpleNamespace(left=0))
+
+    runner.obstruction = obstruction
+    monkeypatch.setattr('daily.multiplayer.restore_game_window', lambda hwnd, pos, stop: moves.append(pos))
+    if failure:
+        with pytest.raises(RuntimeError, match='interrupted'):
+            runner.finish_result(confirmed.append)
+        assert not clicks and not confirmed
+    else:
+        assert runner.finish_result(confirmed.append).scene == 'replay'
+        assert len(confirmed) == 1 and len(clicks) == 2
+    assert moves == [SimpleNamespace(left=0), 'original']
+
+
+@pytest.mark.parametrize('foreground,covered,clear_left,expected', [
+    (False, True, True, 'wait'), (True, False, True, 'clear'),
+    (True, True, False, 'wait'), (True, True, True, 'shift')])
+def test_result_point_requires_visible_destination(monkeypatch, foreground, covered, clear_left, expected):
+    from contextlib import nullcontext
+    from daily import window_placement as wp
+    current = wp.WindowPlacement(208, 29, 2263, 1273)
+    left = wp.WindowPlacement(0, 29, 2263, 1273)
+
+    def position(hwnd, ref):
+        ref._obj.x += 216
+        return True
+
+    def hit(point):
+        return 1 if (clear_left if point.x < 2100 else not covered) else 2
+
+    methods = dict(GetForegroundWindow=lambda: 1 if foreground else 2,
+                   ClientToScreen=position, WindowFromPoint=hit,
+                   MonitorFromWindow=lambda *a: 1, GetMonitorInfoW=lambda *a: True)
+    monkeypatch.setattr(wp.ctypes, 'WinDLL', lambda *a, **kw: None, raising=False)
+    monkeypatch.setattr(wp, '_physical_pixels', lambda user: nullcontext())
+    monkeypatch.setattr(wp, '_identity', lambda *a: 1)
+    monkeypatch.setattr(wp, '_read_placement', lambda *a: current)
+    monkeypatch.setattr(wp, '_api', lambda user, name, *args: methods[name])
+    result = wp.settlement_obstruction(1, current, 1147, 653)
+    assert result == {'wait': (True, None), 'clear': (False, None), 'shift': (True, left)}[expected]

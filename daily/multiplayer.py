@@ -14,12 +14,26 @@ from .live_validation import LiveBlocked, LiveUnconfirmed, validate_live_start
 from .navigation import NavigationError, wait_for_frame
 from .resources import EnergySettings, ResourceUnavailable, read_energy_balance, read_setup_cost
 from .vision import DIFFICULTY_CENTERS, selected_difficulty
+from .window_placement import restore_game_window, settlement_obstruction
 
 
 NEXT_ROI = (1060, 620, 180, 75)
 RESULT_ORDER = ('group', 'auto', 'rewards', 'member_exp', 'event')
 SONG_AUTO_ROI = (718, 608, 108, 61)
 REPLAY_ROI = (395, 390, 195, 100)
+
+
+def settlement_stars(image):
+    if image is None or image.shape != (720, 1280, 3):
+        return False
+    sky = image[:320:3, ::3].max(axis=2)
+    if (sky < 32).mean() < .93 or (sky > 120).sum() < 25:
+        return False
+    for lane in (image[420:460, 550:730], image[650:710, 400:880]):
+        b, g, r = cv2.mean(lane)[:3]
+        if not (50 < b < 85 and 35 < g < 65 and r < 25 and b > g):
+            return False
+    return True
 
 
 def include_auto_checked(image):
@@ -54,6 +68,7 @@ class MultiplayerLiveRunner:
     def __init__(self, navigator, supervisor, progress=lambda _result: None):
         self.nav, self.supervisor, self.progress = navigator, supervisor, progress
         self.controls = LiveControls(navigator)
+        self._reported_disconnect = False
 
     def prepare_energy(self, config, budget):
         setup = self.nav.to_solo_setup()
@@ -221,7 +236,7 @@ class MultiplayerLiveRunner:
     def result_page(self, frame):
         buttons = self.nav.text(frame, r'^(?:[→➜]\s*)?下一步$', NEXT_ROI)
         if not buttons and frame.scene in ('live_result', None):
-            buttons = read_covered_next(self.nav, frame)
+            buttons = read_covered_next(self.nav, frame, compact=True)
         if len(buttons) != 1:
             return None, None
         button = buttons[0]
@@ -238,13 +253,59 @@ class MultiplayerLiveRunner:
             return 'auto', button
         if exact(self.nav, frame, r'^分數獎勵$', (600, 234, 160, 56)):
             return 'rewards', button
-        scores = self.nav.text(frame, r'^[0-9]{7,9}$', (65, 539, 1150, 51))
-        if len(scores) >= 3:
+        if self.group_scores(frame):
             return 'group', button
         return None, None
 
+    def group_scores(self, frame):
+        scores = self.nav.text(frame, r'^[0-9]{7,9}$', (65, 539, 1150, 51))
+        labels = self.nav.text(frame, r'^已中[斷断]$', (40, 166, 1200, 65))
+
+        def slots(items):
+            return {index for item in items for index in range(5)
+                    if abs(center(item)[0] - (155 + 235 * index)) < 80}
+
+        lost = slots(labels)
+        active = slots([s for s in scores if s.text.strip('0')]) - lost
+        if lost and active and not self._reported_disconnect:
+            self.mark('multi_disconnected', count=len(lost))
+            self._reported_disconnect = True
+        return len(scores) >= 3 or bool(active and len(lost | active) == 5)
+
+    def mark(self, event, **values):
+        if getattr(self.nav, 'recording', None):
+            self.nav.recording.mark(event, **values)
+
+    def obstruction(self, x, y):
+        hwnd = getattr(getattr(self.nav, 'recording', None), 'hwnd', None)
+        if not hwnd:
+            return False, None
+        return settlement_obstruction(hwnd, getattr(self.nav, '_placement', None), x, y)
+
+    def click_next(self, target):
+        def verify():
+            if self.obstruction(*target)[0]:
+                raise NavigationError('多人結算按鈕遭遮擋，未點擊')
+
+        if isinstance(self.nav.inputs, Inputs):
+            self.nav.inputs.click(*target, before_post=verify)
+            self.nav.inputs.clear_footer()
+        else:
+            self.nav.inputs.click(*target)
+
     def finish_result(self, confirmed, timeout=900):
+        self._shifted = False
+        self._reported_disconnect = False
+        try:
+            return self.wait_result(confirmed, timeout)
+        finally:
+            if self._shifted:
+                restore_game_window(self.nav.recording.hwnd, self.nav._placement, lambda: False)
+                self.mark('multi_window_restored')
+
+    def wait_result(self, confirmed, timeout):
         deadline = time.monotonic() + timeout
+        star_frames = 0
         current = None
         clicked_at, retried = 0, False
         auto_proven = False
@@ -253,6 +314,16 @@ class MultiplayerLiveRunner:
                    'live_rank_up': 'live_rank_up_button'}
         while time.monotonic() < deadline:
             frame = self.nav.observe()
+            if current is None and settlement_stars(getattr(frame, 'image', None)):
+                star_frames += 1
+                if star_frames == 3:
+                    self.mark('multi_waiting_for_scores')
+                    if timeout == 900:
+                        deadline += 300
+                self.nav.inputs.pause(.4)
+                continue
+            if star_frames < 3:
+                star_frames = 0
             if current is not None and frame.scene in dialogs:
                 attempts, last_click = closed.get(frame.scene, (0, 0))
                 if not attempts or (frame.scene == 'live_achievement' and attempts == 1
@@ -271,6 +342,18 @@ class MultiplayerLiveRunner:
                 return frame
 
             page, next_button = self.result_page(frame)
+            target = center(next_button) if page else (1130, 653)
+            blocked, shift = self.obstruction(*target) if page or current is None else (False, None)
+            if blocked:
+                if shift and not self._shifted and (page or (
+                        exact(self.nav, frame, r'^MULTI\s*SCORE$', (285, 6, 250, 56))
+                        and self.group_scores(frame))):
+                    self.nav.inputs.check()
+                    self._shifted = True
+                    restore_game_window(self.nav.recording.hwnd, shift, self.nav.inputs.stopping)
+                    self.mark('multi_window_shifted', left=shift.left)
+                self.nav.inputs.pause(.25)
+                continue
             if page is not None:
                 next_index = RESULT_ORDER.index(page)
                 if current is None or next_index > RESULT_ORDER.index(current):
@@ -281,15 +364,11 @@ class MultiplayerLiveRunner:
                         auto_proven = True
                     current, retried = page, False
                     closed.clear()
-                    self.nav.inputs.click(*center(next_button))
-                    if isinstance(self.nav.inputs, Inputs):
-                        self.nav.inputs.clear_footer()
+                    self.click_next(target)
                     clicked_at = time.monotonic()
                     deadline = clicked_at + 30
                 elif page == current and not retried and time.monotonic() - clicked_at >= 4:
-                    self.nav.inputs.click(*center(next_button))
-                    if isinstance(self.nav.inputs, Inputs):
-                        self.nav.inputs.clear_footer()
+                    self.click_next(target)
                     retried = True
             self.nav.inputs.pause(.12 if current is not None else .35)
         self.nav.save(frame, 'multi-live-settlement-timeout')

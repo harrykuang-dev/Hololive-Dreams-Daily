@@ -35,14 +35,20 @@ def empty_live_team(image):
     return True
 
 
-def read_covered_next(nav, frame):
+def read_covered_next(nav, frame, *, compact=False):
     if getattr(frame, 'image', None) is None:
         return []
     arrow = cv2.inRange(frame.image[635:669, 1083:1116], (220,)*3, (255,)*3)
     shapes = cv2.connectedComponentsWithStats(arrow)[2][1:]
-    if sum(3 <= x <= 11 and 7 <= y <= 15 and 16 <= w <= 24 and 10 <= h <= 19 and 65 <= area <= 175
-           for x, y, w, h, area in shapes) != 1:
+    arrows = [area for x, y, w, h, area in shapes
+              if 3 <= x <= 11 and 7 <= y <= 15 and 16 <= w <= 24 and 10 <= h <= 19
+              and (55 if compact else 65) <= area <= 175]
+    if len(arrows) != 1:
         return []
+    if compact:
+        words = nav.text(frame, '^下一步$', (1116, 638, 62, 31), only_rec=True)
+        if words or arrows[0] < 65:
+            return words
     first = nav.text(frame, '^下$', (1116, 638, 26, 31), only_rec=True)
     last = nav.text(frame, '^步$', (1159, 638, 27, 31), only_rec=True)
     if len(first) == len(last) == 1 and first[0].text.strip() == '下' and last[0].text.strip() == '步':
